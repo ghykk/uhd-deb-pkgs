@@ -9,6 +9,7 @@ What must happen depends on which libraries are installed:
 """
 
 import glob
+import importlib
 import subprocess
 import sys
 
@@ -40,6 +41,15 @@ assert uhd.get_version_string().startswith(f"{series}."), uhd.get_version_string
 if expected[0].startswith(ours):
     # The images are in share/uhd/images below this.
     assert uhd.get_pkg_path() == ours, uhd.get_pkg_path()
+
+# Before UHD 4.11, "usrpctl reset -mpm" needs msgpack, which "import uhd" does not.
+# Nothing listens on this port, so it fails after it has loaded msgpack.
+if tuple(map(int, series.split("."))) < (4, 11):
+    reset = importlib.import_module("uhd.usrpctl.commands.reset")
+    try:
+        reset.MPMClient("127.0.0.1", 1, timeout=5)
+    except ConnectionRefusedError:
+        pass
 
 # Pass values in both directions.
 assert uhd.types.TimeSpec(1.5).get_real_secs() == 1.5
