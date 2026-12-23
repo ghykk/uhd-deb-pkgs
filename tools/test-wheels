@@ -1,0 +1,48 @@
+#!/bin/sh
+# Test the Python wheels of one version of UHD, in new environments.
+#
+# Usage: tools/test-wheels SERIES DIRECTORY [PYTHON...]
+#
+# DIRECTORY has the wheels. This needs uv. The result that the test expects depends on
+# the libraries that are installed, see wheels/test.py.
+set -eu
+
+top=$(cd "$(dirname "$0")/.." && pwd)
+series=$1
+directory=$2
+shift 2
+[ $# -gt 0 ] || set -- $(cat "$top/wheels/python-versions")
+
+# uv could take an older build of the same version from its cache.
+uv cache clean uhd
+
+check() {
+    uv run --no-project --isolated --managed-python \
+        --find-links "$directory" --with "uhd==$series.*" "$@" "$top/wheels/test.py" "$series"
+}
+for python; do
+    check --python "$python"
+    # NumPy 1 has no wheels for newer versions of Python.
+    case $python in
+        3.10 | 3.11 | 3.12) check --python "$python" --with "numpy<2" ;;
+    esac
+done
+
+log=$(mktemp)
+# A wheel for trixie can also be installed on forky, for example from the cache of
+# uv after an upgrade. If there is a separate one for forky, it must not be used.
+for python; do
+    tag=cp$(echo "$python" | tr -d .)
+    other=$(ls "$directory/uhd-$series."*"-$tag-$tag-manylinux_2_41_$(uname -m).whl" 2> /dev/null || true)
+    right=$(ls "$directory/uhd-$series."*"-$tag-$tag-manylinux_2_42_$(uname -m).whl" 2> /dev/null || true)
+    . /etc/os-release
+    if [ "$VERSION_CODENAME" = trixie ] || [ ! -d "/opt/uhd/$series" ] || [ -z "$other" ] || [ -z "$right" ]; then
+        continue
+    fi
+    if uv run --no-project --isolated --managed-python --python "$python" --with "$other" \
+        python -c "import uhd" > "$log" 2>&1 || ! grep "is for another Debian release" "$log"; then
+        cat "$log"
+        exit 1
+    fi
+done
+rm "$log"

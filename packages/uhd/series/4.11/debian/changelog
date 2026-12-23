@@ -1,3 +1,10 @@
+uhd-4.11 (4.11.0.0-3) unstable; urgency=medium
+
+  * env.sh: Do not set PYTHONPATH, which would hide a uhd module that is
+    installed in a virtual environment.
+
+ -- UHD packaging <179685410+ghykk@users.noreply.github.com>  Wed, 23 Dec 2026 13:12:00 +0000
+
 uhd-4.11 (4.11.0.0-2) unstable; urgency=medium
 
   * Move to https://github.com/ghykk/uhd-deb-pkgs.

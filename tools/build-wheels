@@ -1,0 +1,45 @@
+#!/bin/sh
+# Build the Python wheels of one version of UHD into build/wheels/.
+#
+# Usage: tools/build-wheels SERIES [PYTHON...]
+#
+# For example, "tools/build-wheels 4.11 3.12" builds the wheel of UHD 4.11 for
+# Python 3.12. The default is all versions of Python that we support. This needs
+# uv, and the packages g++, cmake, dpkg-dev, ninja-build and uhd-dev-SERIES.
+set -eu
+
+top=$(cd "$(dirname "$0")/.." && pwd)
+series=$1
+shift
+[ $# -gt 0 ] || set -- $(cat "$top/wheels/python-versions")
+
+# uv prefers the wheel with the newest version of glibc that the system has. So
+# forky gets its own wheel if there is one, and trixie never does. See README.md.
+. /etc/os-release
+case $VERSION_CODENAME in
+    trixie) glibc=2_41 ;;
+    forky) glibc=2_42 ;; # the first one that is newer than in trixie
+    *) echo "Unknown Debian release: $VERSION_CODENAME" >&2; exit 1 ;;
+esac
+
+# The revision of the package is in the version of the wheel, because a wheel that
+# is published must not change either.
+version=$(dpkg-parsechangelog -l "$top/packages/uhd/series/$series/debian/changelog" -S Version \
+    | sed 's/-\([^-]*\)$/+\1/')
+source=$("$top/tools/build-package" "uhd/$series" --prepare)
+(cd "$source" && dpkg-source --before-build .)
+work=$top/build/python-uhd-$series
+rm -rf "$work"
+uv run --no-project --managed-python --python 3.12 --with mako \
+    python "$top/wheels/prepare.py" "$source" "$version" "$work"
+
+# One file needs up to 4 GB of memory, so do not start more jobs than CPUs.
+export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-$(nproc)}"
+for python; do
+    out=$(mktemp -d -p "$top/build")
+    uv build --wheel --managed-python --python "$python" --out-dir "$out" "$work"
+    uv tool run wheel tags --remove --platform-tag "manylinux_${glibc}_$(uname -m)" "$out"/*.whl
+    mkdir -p "$top/build/wheels"
+    mv "$out"/*.whl "$top/build/wheels/"
+    rm -r "$out"
+done

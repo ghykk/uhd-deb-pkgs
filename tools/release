@@ -10,7 +10,8 @@ Usage: release check SOURCE/VERSION
            uhd-SERIES-SUITE-source. The files get the suite in front of their
            name, because some have the same name in all suites. The files of the
            source package keep their names, which are also in the .dsc, so they
-           go into one tar archive for each suite.
+           go into one tar archive for each suite. The Python wheels from the
+           directories wheels-SERIES-SUITE-ARCHITECTURE keep their names too.
 """
 
 import json
@@ -58,7 +59,7 @@ def collect(source, artifacts, directory):
     directory = pathlib.Path(directory)
     directory.mkdir()
     found = {}
-    for artifact in sorted(pathlib.Path(artifacts).iterdir()):
+    for artifact in sorted(pathlib.Path(artifacts).glob("uhd-*")):
         suite, kind = artifact.name.split("-")[-2:]
         kinds = found.setdefault(suite, {"amd64": 0, "arm64": 0, "source": 0})
         for dsc in artifact.glob(f"{source}_*.dsc"):
@@ -77,6 +78,10 @@ def collect(source, artifacts, directory):
     # All packages of uhd-defaults are for all architectures, and in "amd64".
     required = ["amd64", "source"] + ["arm64"] * (source != "uhd-defaults")
     missing = [f"{suite} {kind}" for suite in found for kind in required if not found[suite][kind]]
+    if source != "uhd-defaults":
+        series = source.removeprefix("uhd-")
+        for path in sorted(pathlib.Path(artifacts).glob(f"wheels-{series}-*/*.whl")):
+            path.rename(directory / path.name)
     if missing or not found:
         sys.exit(f"No files of {source} for: {', '.join(missing) or 'any suite'}")
 
