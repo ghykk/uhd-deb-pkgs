@@ -59,7 +59,7 @@ jobs:
           case $SERIES in
             newest) ls packages/uhd/series | sort -V | tail -n 1 > list ;;
             all) ls packages/uhd/series > list ;;
-            "") tools/changed-series "$BASE" > list ;;
+            "") tools/changed-series uhd "$BASE" > list ;;
             *) echo "$SERIES" | jq -r '.[]' > list ;;
           esac
           echo "series=$(jq -cRn '[inputs]' list)" | tee -a "$GITHUB_OUTPUT"

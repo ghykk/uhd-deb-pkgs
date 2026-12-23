@@ -1,21 +1,49 @@
 name: Build image packages
 
-# Separate from the other packages, because this downloads 2.5 GB.
+# Separate from the other packages, because this downloads up to 2.5 GB for each
+# version. It builds the versions that build.yml would choose for the same change.
 on:
   pull_request:
     paths: [packages/uhd-images/**, tools/**, .github/workflows/images.yml, .github/actions/**]
   workflow_dispatch:
+    inputs:
+      series:
+        description: The versions of UHD to build, as a JSON list, or "all"
+        default: all
 
 permissions:
   contents: read
 
 jobs:
+  series:
+    name: Select versions
+    runs-on: ubuntu-24.04
+    outputs:
+      series: ${{ steps.select.outputs.series }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: select
+        env:
+          SERIES: ${{ inputs.series }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          case $SERIES in
+            all) ls packages/uhd-images/series > list ;;
+            "") tools/changed-series uhd-images "$BASE" > list ;;
+            *) echo "$SERIES" | jq -r '.[]' > list ;;
+          esac
+          echo "series=$(jq -cRn '[inputs]' list)" | tee -a "$GITHUB_OUTPUT"
+
   images:
     name: uhd-images ${{ matrix.series }}
+    needs: series
+    if: needs.series.outputs.series != '[]'
     strategy:
       fail-fast: false
       matrix:
-        series: ["4.11"]
+        series: ${{ fromJSON(needs.series.outputs.series) }}
     runs-on: ubuntu-24.04
     container: debian:trixie
     env:
