@@ -1,0 +1,89 @@
+Description: usrpctl: do not need the msgpackrpc module to reset MPM
+ "usrpctl reset -mpm" imported msgpackrpc, which Debian does not have. Its last
+ release is from 2018. Send the two requests with a small client that uses
+ python3-msgpack. UHD 4.11 does not need this, because MPM uses gRPC there.
+Author: UHD packaging <179685410+ghykk@users.noreply.github.com>
+Forwarded: no
+Last-Update: 2026-12-23
+---
+
+diff --git a/host/python/uhd/usrpctl/commands/reset.py b/host/python/uhd/usrpctl/commands/reset.py
+index fd973dea0..5e6a66696 100644
+--- a/host/python/uhd/usrpctl/commands/reset.py
++++ b/host/python/uhd/usrpctl/commands/reset.py
+@@ -4,10 +4,50 @@ Copyright (c) 2023 Ettus Research, A National Instruments Brand
+ SPDX-License-Identifier: GPL-3.0-or-later
+ """
+ 
++import socket
++
+ from .command import BaseCommand
+ 
+ MPM_RPC_PORT = 49601
+ 
++class MPMClient:
++    """
++    Minimal MessagePack-RPC client for MPM. It takes one request at a time.
++    """
++    def __init__(self, addr, port, timeout):
++        # "import uhd" loads this file, and nothing else needs msgpack.
++        import msgpack
++        self._packer = msgpack.Packer()
++        self._unpacker = msgpack.Unpacker(raw=False)
++        self._socket = socket.create_connection((addr, port), timeout=timeout)
++        self._request_id = 0
++
++    def __enter__(self):
++        return self
++
++    def __exit__(self, *_):
++        self._socket.close()
++
++    def call(self, method, *args):
++        """
++        Call a method of MPM and return its result
++        """
++        self._request_id += 1
++        # A request is [0, id, method, arguments]
++        self._socket.sendall(self._packer.pack([0, self._request_id, method, args]))
++        while True:
++            # A response is [1, id, error, result]
++            for _, request_id, error, result in self._unpacker:
++                if request_id != self._request_id:
++                    continue
++                if error is not None:
++                    raise RuntimeError(error)
++                return result
++            data = self._socket.recv(4096)
++            if not data:
++                raise ConnectionError("MPM closed the connection")
++            self._unpacker.feed(data)
++
+ class ResetCommand(BaseCommand):
+     """
+     Command that resets the specified subcomponents of the USRP device
+@@ -39,7 +79,6 @@ class ResetCommand(BaseCommand):
+             return
+         for usrp in usrps:
+             if 'mpm' in args_list:
+-                import msgpackrpc
+                 try:
+                     if not 'mgmt_addr' in usrp:
+                         # For devices that don't support MPM (e.g. x310)
+@@ -47,11 +86,10 @@ class ResetCommand(BaseCommand):
+                         continue
+                     # Increase timeout from default, since MPM restarting can take longer 
+                     # than 10 seconds on some devices
+-                    client = msgpackrpc.Client(msgpackrpc.Address(usrp['mgmt_addr'], MPM_RPC_PORT),
+-                                               timeout=20)
+-                    token = client.call('claim', 'usrpctl')
+-                    print(f"Resetting MPM for device at {usrp['mgmt_addr']}...")
+-                    client.call('reset_timer_and_mgr', token)
+-                    print("MPM reset successfully")
++                    with MPMClient(usrp['mgmt_addr'], MPM_RPC_PORT, timeout=20) as client:
++                        token = client.call('claim', 'usrpctl')
++                        print(f"Resetting MPM for device at {usrp['mgmt_addr']}...")
++                        client.call('reset_timer_and_mgr', token)
++                        print("MPM reset successfully")
+                 except Exception as e:
+                     print(f"Resetting MPM was unsuccessful: {e}")

@@ -1,0 +1,39 @@
+From a2491496e25d3da4de9a42f157db664940bd38d2 Mon Sep 17 00:00:00 2001
+From: michael-west <michael.west@ettus.com>
+Date: Thu, 18 Mar 2021 11:49:20 -0700
+Subject: [PATCH 117/145] X300: Reduce phase noise for 184.32 MHz MCR
+
+Reverts charge pump current changes for 10 MHz reference / 184.32 MHz
+master clock rate case that caused additional phase noise.
+
+Signed-off-by: michael-west <michael.west@ettus.com>
+---
+ host/lib/usrp/x300/x300_clock_ctrl.cpp | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/host/lib/usrp/x300/x300_clock_ctrl.cpp b/host/lib/usrp/x300/x300_clock_ctrl.cpp
+index 6452df365..7459e9069 100644
+--- a/host/lib/usrp/x300/x300_clock_ctrl.cpp
++++ b/host/lib/usrp/x300/x300_clock_ctrl.cpp
+@@ -700,13 +700,16 @@ private:
+                 // PLL1 - 2 MHz compare frequency
+                 _lmk04816_regs.PLL1_N_28       = 48;
+                 _lmk04816_regs.PLL1_R_27       = 5;
+-                _lmk04816_regs.PLL1_CP_GAIN_27 = lmk04816_regs_t::PLL1_CP_GAIN_27_1600UA;
++                // Since this is not a zero-dealy mode, it is not intended for phase
++                // synchronization.  The charge pump current for PLL1 is lowered to
++                // reduce phase noise.
++                _lmk04816_regs.PLL1_CP_GAIN_27 = lmk04816_regs_t::PLL1_CP_GAIN_27_100UA;
+ 
+                 // PLL2 - 7.68 MHz compare frequency
+                 _lmk04816_regs.PLL2_N_30       = 168;
+                 _lmk04816_regs.PLL2_P_30       = lmk04816_regs_t::PLL2_P_30_DIV_2A;
+                 _lmk04816_regs.PLL2_R_28       = 25;
+-                _lmk04816_regs.PLL2_CP_GAIN_26 = lmk04816_regs_t::PLL2_CP_GAIN_26_100UA;
++                _lmk04816_regs.PLL2_CP_GAIN_26 = lmk04816_regs_t::PLL2_CP_GAIN_26_3200UA;
+ 
+                 _lmk04816_regs.PLL2_R3_LF = lmk04816_regs_t::PLL2_R3_LF_4KILO_OHM;
+                 _lmk04816_regs.PLL2_C3_LF = lmk04816_regs_t::PLL2_C3_LF_39PF;
+-- 
+2.30.2
+

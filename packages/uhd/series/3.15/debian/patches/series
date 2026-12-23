@@ -1,0 +1,6 @@
+cmake-config-use-own-prefix.patch
+cmake-config-version-range.patch
+versioned-environment-variables.patch
+images-downloader-confirm-packaged.patch
+python-compatibility.patch
+newer-boost-and-gcc.patch

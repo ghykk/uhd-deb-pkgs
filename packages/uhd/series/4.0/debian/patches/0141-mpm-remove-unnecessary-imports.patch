@@ -1,0 +1,27 @@
+From 6056cdd8a18242d5c5ee9c90d4b5377b75d5763f Mon Sep 17 00:00:00 2001
+From: Michael Dickens <michael.dickens@ettus.com>
+Date: Tue, 18 May 2021 10:53:20 -0400
+Subject: [PATCH 141/145] mpm: remove unnecessary imports
+
+---
+ mpm/python/usrp_mpm/discovery.py | 2 --
+ 1 file changed, 2 deletions(-)
+
+diff --git a/mpm/python/usrp_mpm/discovery.py b/mpm/python/usrp_mpm/discovery.py
+index 91fb8f590..bae736150 100644
+--- a/mpm/python/usrp_mpm/discovery.py
++++ b/mpm/python/usrp_mpm/discovery.py
+@@ -7,10 +7,8 @@
+ Code to run the discovery port
+ """
+ 
+-from __future__ import print_function
+ from multiprocessing import Process
+ import socket
+-from builtins import bytes
+ from usrp_mpm.mpmtypes import MPM_DISCOVERY_PORT
+ from usrp_mpm.mpmlog import get_main_logger
+ from usrp_mpm.mpmutils import to_binary_str
+-- 
+2.30.2
+

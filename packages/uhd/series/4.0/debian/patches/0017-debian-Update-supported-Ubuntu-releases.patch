@@ -1,0 +1,29 @@
+From 48af5b3b9677c109ac2e19db768b7b06ad4675f3 Mon Sep 17 00:00:00 2001
+From: michael-west <michael.west@ettus.com>
+Date: Thu, 8 Oct 2020 07:55:48 -0700
+Subject: [PATCH 017/145] debian: Update supported Ubuntu releases
+
+Dropping trusty (14.04) because the CMake version is too low
+Adding focal (20.04)
+
+Signed-off-by: michael-west <michael.west@ettus.com>
+---
+ tools/debs/upload_debs.sh | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/tools/debs/upload_debs.sh b/tools/debs/upload_debs.sh
+index 4e2547a90..b82d9fcc5 100755
+--- a/tools/debs/upload_debs.sh
++++ b/tools/debs/upload_debs.sh
+@@ -45,7 +45,7 @@ ORIG_RELEASE=`head -1 host/cmake/debian/changelog | sed 's/.*) \(.*\);.*/\1/'`
+ # Currently supported versions can be found here:
+ # https://launchpad.net/ubuntu/+ppas
+ #
+-RELEASES="trusty xenial bionic cosmic"
++RELEASES="xenial bionic cosmic focal"
+ PPA=ppa:ettusresearch/uhd
+ 
+ #
+-- 
+2.30.2
+

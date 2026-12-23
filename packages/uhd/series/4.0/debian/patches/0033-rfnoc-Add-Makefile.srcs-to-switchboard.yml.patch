@@ -1,0 +1,24 @@
+From 8102c744b325346b48f28a24066cfec5dbfcde7f Mon Sep 17 00:00:00 2001
+From: Wade Fife <wade.fife@ettus.com>
+Date: Wed, 18 Nov 2020 15:01:22 -0600
+Subject: [PATCH 033/145] rfnoc: Add Makefile.srcs to switchboard.yml
+
+---
+ host/include/uhd/rfnoc/blocks/switchboard.yml | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/host/include/uhd/rfnoc/blocks/switchboard.yml b/host/include/uhd/rfnoc/blocks/switchboard.yml
+index d2e5665fa..ad357326d 100644
+--- a/host/include/uhd/rfnoc/blocks/switchboard.yml
++++ b/host/include/uhd/rfnoc/blocks/switchboard.yml
+@@ -4,6 +4,7 @@ version: 1.0
+ rfnoc_version: 1.0
+ chdr_width: 64
+ noc_id: 0xBE110000
++makefile_srcs: "${fpga_lib_dir}/blocks/rfnoc_block_switchboard/Makefile.srcs"
+ 
+ parameters:
+   NUM_INPUTS: 1
+-- 
+2.30.2
+

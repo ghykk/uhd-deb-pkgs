@@ -1,0 +1,41 @@
+Description: Fix scripts for current versions of NumPy, PyYAML and ruamel.yaml
+ NumPy 1.24 removed numpy.int, and yaml.load() needs a loader since PyYAML 6.
+ ruamel.yaml 0.18 removed round_trip_dump(); the replacement is from UHD 4.8.
+Author: UHD packaging <179685410+ghykk@users.noreply.github.com>
+Forwarded: no
+Last-Update: 2026-12-22
+---
+
+--- a/host/examples/python/curses_fft.py
++++ b/host/examples/python/curses_fft.py
+@@ -127,7 +127,7 @@
+             bins = psd(width, samples[args.channel][0:width])
+ 
+             for i in range(y_axis_width, width):
+-                vertical_slot = clip(height, 0, np.int(bins[i] / db_step))
++                vertical_slot = clip(height, 0, int(bins[i] / db_step))
+                 try:
+                     for j in range(vertical_slot, height):
+                         screen.addch(j, i, '*')
+--- a/host/utils/rfnoc_image_builder.py
++++ b/host/utils/rfnoc_image_builder.py
+@@ -213,7 +213,7 @@
+             image_core_name = os.path.splitext(os.path.basename(args.yaml_config))[0]
+         return config, args.yaml_config, device, image_core_name, target
+     with open(args.grc_config, encoding='utf-8') as grc_file:
+-        config = yaml.load(grc_file)
++        config = yaml.safe_load(grc_file)
+         logging.info("Converting GNU Radio Companion file to image builder format")
+         config = grc.convert_to_image_config(config, args.grc_blocks)
+         image_core_name = args.device if args.image_core_name is None else args.image_core_name
+--- a/host/python/uhd/imgbuilder/yaml_utils.py
++++ b/host/python/uhd/imgbuilder/yaml_utils.py
+@@ -420,4 +420,7 @@
+     """
+     with open(destination, 'w', encoding='utf-8') as out_file:
+         # TODO remove superfluous comments
+-        yaml.round_trip_dump(config, out_file, default_flow_style=False, indent=4)
++        rt_yaml = yaml.YAML(typ='rt')
++        rt_yaml.default_flow_style = False
++        rt_yaml.indent(mapping=4)
++        rt_yaml.dump(config, out_file)

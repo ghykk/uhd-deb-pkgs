@@ -7,11 +7,16 @@ on:
     branches: [master]
     paths-ignore: ["**.md", packages/uhd-images/**]
   workflow_dispatch:
+    inputs:
+      series:
+        description: The versions of UHD to build, as a JSON list, or "all"
+        default: all
   workflow_call:
     inputs:
       series:
-        description: The versions of UHD to build, as a JSON list. The default is all
+        description: The versions of UHD to build, as a JSON list, or "all"
         type: string
+        default: all
 
 permissions:
   contents: read
@@ -28,12 +33,43 @@ jobs:
       - uses: actions/checkout@v7
       - run: python3 tools/test_tools.py --verbose
 
+  series:
+    # Building all versions takes about 8 hours of runner time. So a pull request
+    # only builds the versions whose folder it changes, and the newest one after
+    # other changes. A merge only builds the newest one, because the pull request
+    # tested the others. Run this workflow by hand to build any version.
+    name: Select versions
+    runs-on: ubuntu-24.04
+    outputs:
+      series: ${{ steps.select.outputs.series }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: select
+        env:
+          SERIES: ${{ inputs.series }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -z "$SERIES" ] && [ "$GITHUB_EVENT_NAME" = push ]; then
+            SERIES=newest
+          fi
+          case $SERIES in
+            newest) ls packages/uhd/series | sort -V | tail -n 1 > list ;;
+            all) ls packages/uhd/series > list ;;
+            "") tools/changed-series "$BASE" > list ;;
+            *) echo "$SERIES" | jq -r '.[]' > list ;;
+          esac
+          echo "series=$(jq -cRn '[inputs]' list)" | tee -a "$GITHUB_OUTPUT"
+
   uhd:
     name: uhd ${{ matrix.series }} (${{ matrix.dist }}, ${{ matrix.arch }})
+    needs: series
+    if: needs.series.outputs.series != '[]'
     strategy:
       fail-fast: false
       matrix:
-        series: ${{ fromJSON(inputs.series || '["4.11"]') }}
+        series: ${{ fromJSON(needs.series.outputs.series) }}
         dist: [trixie, forky]
         arch: [amd64, arm64]
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
@@ -97,11 +133,11 @@ jobs:
     # On new machines, so that the build dependencies cannot hide that a package
     # lacks a dependency.
     name: Test uhd ${{ matrix.series }} (${{ matrix.dist }}, ${{ matrix.arch }})
-    needs: uhd
+    needs: [series, uhd]
     strategy:
       fail-fast: false
       matrix:
-        series: ${{ fromJSON(inputs.series || '["4.11"]') }}
+        series: ${{ fromJSON(needs.series.outputs.series) }}
         dist: [trixie, forky]
         arch: [amd64, arm64]
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
@@ -133,8 +169,8 @@ jobs:
     # Directly on the virtual machine, because this needs systemd and changes
     # kernel settings.
     name: Test uhd-common and uhd-pinning
-    needs: uhd
-    if: contains(inputs.series || '["4.11"]', '"4.11"')
+    needs: [series, uhd]
+    if: contains(fromJSON(needs.series.outputs.series), '4.11')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -162,13 +198,18 @@ jobs:
 
   release-files:
     # Only a check. release.yml does the same when it publishes a version.
-    name: Collect release files
-    needs: uhd
+    name: Collect release files of uhd ${{ matrix.series }}
+    needs: [series, uhd]
+    strategy:
+      fail-fast: false
+      matrix:
+        series: ${{ fromJSON(needs.series.outputs.series) }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
+          pattern: uhd-${{ matrix.series }}-*
           path: artifacts/
       - run: |
           for source in $(ls artifacts | sed 's/-[^-]*-[^-]*$//' | sort -u); do

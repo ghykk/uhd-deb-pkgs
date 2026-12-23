@@ -1,0 +1,25 @@
+From f2bcf19bd79caa60327b8da5f044325fa6ceb0e1 Mon Sep 17 00:00:00 2001
+From: Martin Braun <martin.braun@ettus.com>
+Date: Mon, 11 Jan 2021 10:47:48 +0100
+Subject: [PATCH 056/145] chdr: Fix u64_to_host vs. u64_from_host usage
+
+---
+ host/lib/utils/chdr/chdr_packet.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/host/lib/utils/chdr/chdr_packet.cpp b/host/lib/utils/chdr/chdr_packet.cpp
+index 6a0e3f8bb..fe836199e 100644
+--- a/host/lib/utils/chdr/chdr_packet.cpp
++++ b/host/lib/utils/chdr/chdr_packet.cpp
+@@ -114,7 +114,7 @@ chdr_util::chdr_packet chdr_util::chdr_packet::deserialize_ptr(
+     UHD_ASSERT_THROW(mdata_src_end < static_cast<const uint64_t*>(end));
+     std::transform(
+         mdata_src_begin, mdata_src_end, mdata_ptr, [endianness](uint64_t value) {
+-            return u64_from_host(endianness, value);
++            return u64_to_host(endianness, value);
+         });
+ 
+     size_t payload_size = packet_writer->get_payload_size();
+-- 
+2.30.2
+

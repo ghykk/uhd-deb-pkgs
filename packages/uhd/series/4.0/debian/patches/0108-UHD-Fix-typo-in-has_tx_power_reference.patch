@@ -1,0 +1,26 @@
+From ba51792e480fc0172cb112004252b95b9888a297 Mon Sep 17 00:00:00 2001
+From: Lars Amsel <lars.amsel@ni.com>
+Date: Wed, 7 Apr 2021 10:05:24 +0200
+Subject: [PATCH 108/145] UHD: Fix typo in has_tx_power_reference
+
+The has_tx_power_reference called has_rx_power_reference by mistake.
+---
+ host/lib/usrp/multi_usrp_rfnoc.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/host/lib/usrp/multi_usrp_rfnoc.cpp b/host/lib/usrp/multi_usrp_rfnoc.cpp
+index 9e1d484e7..0fd368415 100644
+--- a/host/lib/usrp/multi_usrp_rfnoc.cpp
++++ b/host/lib/usrp/multi_usrp_rfnoc.cpp
+@@ -1992,7 +1992,7 @@ public:
+     bool has_tx_power_reference(const size_t chan = 0) override
+     {
+         auto& tx_chain = _get_tx_chan(chan);
+-        return tx_chain.radio->has_rx_power_reference(tx_chain.block_chan);
++        return tx_chain.radio->has_tx_power_reference(tx_chain.block_chan);
+     }
+ 
+     void set_tx_power_reference(const double power_dbm, const size_t chan = 0) override
+-- 
+2.30.2
+

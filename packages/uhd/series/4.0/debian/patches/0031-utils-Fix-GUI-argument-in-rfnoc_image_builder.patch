@@ -1,0 +1,25 @@
+From 814582050f1379ceaeff1372ed2b3b9e4a792332 Mon Sep 17 00:00:00 2001
+From: Markus Unger <42603138+MungerNI@users.noreply.github.com>
+Date: Fri, 13 Nov 2020 17:02:28 +0100
+Subject: [PATCH 031/145] utils: Fix GUI argument in rfnoc_image_builder
+
+---
+ host/utils/rfnoc_image_builder.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/host/utils/rfnoc_image_builder.py b/host/utils/rfnoc_image_builder.py
+index 9d52fb889..47d28751b 100755
+--- a/host/utils/rfnoc_image_builder.py
++++ b/host/utils/rfnoc_image_builder.py
+@@ -200,7 +200,7 @@ def main():
+         target=target,
+         generate_only=args.generate_only,
+         clean_all=args.clean_all,
+-        gui=args.GUI,
++        GUI=args.GUI,
+         source=source,
+         source_hash=source_hash.hexdigest(),
+         output_path=args.image_core_output,
+-- 
+2.30.2
+

@@ -1,0 +1,30 @@
+From 0c7e400a6dfa6ce21f27f4a3999424ecb69fa997 Mon Sep 17 00:00:00 2001
+From: Martin Braun <martin.braun@ettus.com>
+Date: Tue, 4 May 2021 13:54:45 +0200
+Subject: [PATCH 127/145] lib: Fix misssing include in e3xx_radio_control_impl
+
+Adds a missing <thread>, <algorithm>, and <chrono>.
+---
+ host/lib/usrp/dboard/e3xx/e3xx_radio_control_impl.cpp | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/host/lib/usrp/dboard/e3xx/e3xx_radio_control_impl.cpp b/host/lib/usrp/dboard/e3xx/e3xx_radio_control_impl.cpp
+index 360ce3a11..68f0bfeaf 100644
+--- a/host/lib/usrp/dboard/e3xx/e3xx_radio_control_impl.cpp
++++ b/host/lib/usrp/dboard/e3xx/e3xx_radio_control_impl.cpp
+@@ -14,9 +14,12 @@
+ #include <uhd/utils/math.hpp>
+ #include <boost/algorithm/string.hpp>
+ #include <boost/format.hpp>
++#include <algorithm>
++#include <chrono>
+ #include <cmath>
+ #include <cstdlib>
+ #include <sstream>
++#include <thread>
+ 
+ using namespace uhd;
+ using namespace uhd::usrp;
+-- 
+2.30.2
+

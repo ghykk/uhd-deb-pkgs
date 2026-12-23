@@ -1,0 +1,33 @@
+From 0e7803bb939cab7c0b33077484a8164ec4796128 Mon Sep 17 00:00:00 2001
+From: Martin Braun <martin.braun@ettus.com>
+Date: Fri, 8 Jan 2021 16:57:29 +0100
+Subject: [PATCH 084/145] rfnoc: tx_streamer: Remove EOV size attribute
+
+It is unused, and causes clang warnings.
+---
+ host/lib/include/uhdlib/transport/tx_streamer_impl.hpp | 2 --
+ 1 file changed, 2 deletions(-)
+
+diff --git a/host/lib/include/uhdlib/transport/tx_streamer_impl.hpp b/host/lib/include/uhdlib/transport/tx_streamer_impl.hpp
+index 4cb5c032b..f814c8192 100644
+--- a/host/lib/include/uhdlib/transport/tx_streamer_impl.hpp
++++ b/host/lib/include/uhdlib/transport/tx_streamer_impl.hpp
+@@ -64,7 +64,6 @@ class tx_eov_data_wrapper
+ public:
+     tx_eov_data_wrapper(const uhd::tx_metadata_t& metadata)
+         : _eov_positions(metadata.eov_positions)
+-        , _eov_positions_size(metadata.eov_positions_size)
+         , _remaining(metadata.eov_positions_size)
+         , _read_pos(0)
+     {
+@@ -89,7 +88,6 @@ public:
+ 
+ private:
+     size_t* _eov_positions;
+-    size_t _eov_positions_size;
+     size_t _remaining;
+     size_t _read_pos;
+ };
+-- 
+2.30.2
+

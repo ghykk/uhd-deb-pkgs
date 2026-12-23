@@ -1,0 +1,25 @@
+From 841d5b411fefcfead3865563d45761eebf045535 Mon Sep 17 00:00:00 2001
+From: Lane Kolbly <lane.kolbly@ni.com>
+Date: Fri, 13 Nov 2020 15:04:37 -0600
+Subject: [PATCH 032/145] examples: Fix PPS option in rfnoc_radio_loopback
+
+---
+ host/examples/rfnoc_radio_loopback.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/host/examples/rfnoc_radio_loopback.cpp b/host/examples/rfnoc_radio_loopback.cpp
+index 1022687cf..068433e41 100644
+--- a/host/examples/rfnoc_radio_loopback.cpp
++++ b/host/examples/rfnoc_radio_loopback.cpp
+@@ -134,7 +134,7 @@ int UHD_SAFE_MAIN(int argc, char* argv[])
+     if (vm.count("pps")) {
+         // Lock mboard clocks
+         for (size_t i = 0; i < graph->get_num_mboards(); ++i) {
+-            graph->get_mb_controller(i)->set_time_source(ref);
++            graph->get_mb_controller(i)->set_time_source(pps);
+         }
+     }
+ 
+-- 
+2.30.2
+

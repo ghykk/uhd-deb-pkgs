@@ -1,0 +1,61 @@
+Description: Move chdr_ctrl_xport::make() out of the header
+ GCC 16 needs the destructor of chdr_ctrl_xport wherever the header is included,
+ so that tests which do not contain the destructor fail to link.
+Author: Martin Braun <martin.braun@ettus.com>
+Origin: backport, https://github.com/EttusResearch/uhd/commit/050c7e2dade8668b976244ff9c3960d87f4b6dbc
+Last-Update: 2026-12-23
+---
+
+diff --git a/host/lib/include/uhdlib/rfnoc/chdr_ctrl_xport.hpp b/host/lib/include/uhdlib/rfnoc/chdr_ctrl_xport.hpp
+index 7d5613f5d..0c0259c4b 100644
+--- a/host/lib/include/uhdlib/rfnoc/chdr_ctrl_xport.hpp
++++ b/host/lib/include/uhdlib/rfnoc/chdr_ctrl_xport.hpp
+@@ -47,17 +47,7 @@ public:
+         sep_id_t my_epid,
+         size_t num_send_frames,
+         size_t num_recv_frames,
+-        disconnect_callback_t disconnect)
+-    {
+-        return std::make_shared<chdr_ctrl_xport>(io_srv,
+-            send_link,
+-            recv_link,
+-            pkt_factory,
+-            my_epid,
+-            num_send_frames,
+-            num_recv_frames,
+-            disconnect);
+-    }
++        disconnect_callback_t disconnect);
+ 
+     /*!
+      * Make a chdr_ctrl_xport
+diff --git a/host/lib/rfnoc/chdr_ctrl_xport.cpp b/host/lib/rfnoc/chdr_ctrl_xport.cpp
+index 595e0b6dd..1c90baede 100644
+--- a/host/lib/rfnoc/chdr_ctrl_xport.cpp
++++ b/host/lib/rfnoc/chdr_ctrl_xport.cpp
+@@ -13,6 +13,25 @@ using namespace uhd::rfnoc;
+ using namespace uhd::rfnoc::chdr;
+ using namespace uhd::transport;
+ 
++chdr_ctrl_xport::sptr chdr_ctrl_xport::make(io_service::sptr io_srv,
++    send_link_if::sptr send_link,
++    recv_link_if::sptr recv_link,
++    const chdr::chdr_packet_factory& pkt_factory,
++    sep_id_t my_epid,
++    size_t num_send_frames,
++    size_t num_recv_frames,
++    disconnect_callback_t disconnect)
++{
++    return std::make_shared<chdr_ctrl_xport>(io_srv,
++        send_link,
++        recv_link,
++        pkt_factory,
++        my_epid,
++        num_send_frames,
++        num_recv_frames,
++        disconnect);
++}
++
+ chdr_ctrl_xport::chdr_ctrl_xport(io_service::sptr io_srv,
+     send_link_if::sptr send_link,
+     recv_link_if::sptr recv_link,

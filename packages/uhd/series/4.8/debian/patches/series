@@ -1,0 +1,9 @@
+cmake-config-use-own-prefix.patch
+cmake-config-version-range.patch
+versioned-environment-variables.patch
+images-downloader-confirm-packaged.patch
+python-compatibility.patch
+usrpctl-use-own-probe.patch
+usrpctl-reset-without-msgpackrpc.patch
+newer-boost-and-gcc.patch
+chdr-ctrl-xport-make-out-of-header.patch

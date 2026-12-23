@@ -1,0 +1,82 @@
+Description: Support the Boost and GCC versions of Debian forky
+ Boost 1.87 removed old names of Boost.Asio, such as io_service, Boost 1.88
+ changed the default version of Boost.Process, Boost 1.89 removed the library
+ boost_system, and newer versions of GCC need more #include lines. This is a
+ backport of these commits of UHD:
+ - 14337e23e4e0 uhd: Add some missing cstdint includes
+ - 2725c664ce61 examples: update for upcoming Boost 1.88.0
+ - 732915868acf pkg-config: Remove boost_system library from linker flags
+ The #include in ad9361_client.h is not from upstream.
+Author: UHD packaging <179685410+ghykk@users.noreply.github.com>
+Origin: backport, https://github.com/EttusResearch/uhd
+Last-Update: 2026-12-23
+---
+
+diff --git a/host/examples/rx_samples_to_file.cpp b/host/examples/rx_samples_to_file.cpp
+index 76afc8298..2ff483557 100644
+--- a/host/examples/rx_samples_to_file.cpp
++++ b/host/examples/rx_samples_to_file.cpp
+@@ -15,7 +15,15 @@
+ #include <boost/program_options.hpp>
+ #ifdef __linux__
+ #    include <boost/filesystem.hpp>
+-#    include <boost/process.hpp>
++#    include <boost/version.hpp>
++#    if BOOST_VERSION >= 108800
++#        define BOOST_PROCESS_VERSION 1
++#        include <boost/process/v1/child.hpp>
++#        include <boost/process/v1/io.hpp>
++#        include <boost/process/v1/pipe.hpp>
++#    else
++#        include <boost/process.hpp>
++#    endif
+ #endif
+ #include <chrono>
+ #include <complex>
+diff --git a/host/include/uhd/features/ref_clk_calibration_iface.hpp b/host/include/uhd/features/ref_clk_calibration_iface.hpp
+index 86a20053c..7aa80628e 100644
+--- a/host/include/uhd/features/ref_clk_calibration_iface.hpp
++++ b/host/include/uhd/features/ref_clk_calibration_iface.hpp
+@@ -8,6 +8,7 @@
+ 
+ #include <uhd/config.hpp>
+ #include <uhd/features/discoverable_feature.hpp>
++#include <cstdint>
+ #include <memory>
+ 
+ namespace uhd { namespace features {
+diff --git a/host/lib/include/uhdlib/usrp/dboard/fbx/fbx_constants.hpp b/host/lib/include/uhdlib/usrp/dboard/fbx/fbx_constants.hpp
+index fd23fb8ef..8f1fc4e91 100644
+--- a/host/lib/include/uhdlib/usrp/dboard/fbx/fbx_constants.hpp
++++ b/host/lib/include/uhdlib/usrp/dboard/fbx/fbx_constants.hpp
+@@ -10,6 +10,7 @@
+ #include <unordered_map>
+ #include <array>
+ #include <cstddef>
++#include <cstdint>
+ #include <cstring>
+ #include <list>
+ #include <map>
+diff --git a/host/lib/usrp/common/ad9361_driver/ad9361_client.h b/host/lib/usrp/common/ad9361_driver/ad9361_client.h
+index c93c0e9a7..f1e090693 100644
+--- a/host/lib/usrp/common/ad9361_driver/ad9361_client.h
++++ b/host/lib/usrp/common/ad9361_driver/ad9361_client.h
+@@ -9,6 +9,7 @@
+ #define INCLUDED_AD9361_CLIENT_H
+ 
+ #include <memory>
++#include <cstdint>
+ 
+ namespace uhd { namespace usrp {
+ 
+diff --git a/host/uhd.pc.in b/host/uhd.pc.in
+index 7ccd3e913..7ef3b7ebd 100644
+--- a/host/uhd.pc.in
++++ b/host/uhd.pc.in
+@@ -11,5 +11,5 @@ Requires:
+ Requires.private: @UHD_PC_REQUIRES@
+ Conflicts:
+ Cflags: -I${includedir} @UHD_PC_CFLAGS@
+-Libs: -L${libdir} -luhd -lboost_system
++Libs: -L${libdir} -luhd
+ Libs.private: @UHD_PC_LIBS@

@@ -1,0 +1,80 @@
+Description: uhd_images_downloader: ask before overwriting packaged images
+ Images from the uhd-images packages are marked with .packaged-PACKAGE files.
+ Overwriting them needs a confirmation or --override-packaged.
+Author: UHD packaging <179685410+ghykk@users.noreply.github.com>
+Forwarded: no
+Last-Update: 2026-12-23
+---
+
+diff --git a/host/utils/uhd_images_downloader.py.in b/host/utils/uhd_images_downloader.py.in
+index 054b66104..0a0b9d102 100644
+--- a/host/utils/uhd_images_downloader.py.in
++++ b/host/utils/uhd_images_downloader.py.in
+@@ -81,6 +81,9 @@ _LOG_LEVEL = _LOG_LEVELS["INFO"]
+ _YES = False
+ _PROXIES = {}
+ _BASE_URL_ENV_VAR = "UHD_IMAGES_URL"
++# If files with this prefix exist in the images directory, then the images were
++# installed by a package manager. Each contains the name of one package.
++_PACKAGED_MARKER_PREFIX = ".packaged-"
+ _IMAGES_DIR_VERSIONED_VARIABLE = "UHD_IMAGES_DIR_@UHD_VERSION_MAJOR@_@UHD_VERSION_API@"
+ # pylint: enable=bad-whitespace
+ # Note: _MANIFEST_CONTENTS are placed at the bottom of this file for aesthetic reasons
+@@ -134,6 +137,9 @@ def parse_args():
+                         help="Verify the downloaded archives before extracting them")
+     parser.add_argument("-y", "--yes", action="store_true", default=False,
+                         help="Answer all questions with 'yes' (for scripting purposes).")
++    parser.add_argument("--override-packaged", action="store_true", default=False,
++                        help="Overwrite images that were installed by a package, "
++                             "without asking. Not implied by --yes.")
+     parser.add_argument("-n", "--dry-run", action="store_true", default=False,
+                         help="Print selected target without actually downloading them.")
+     parser.add_argument("--refetch", action="store_true", default=False,
+@@ -199,6 +205,38 @@ def ask_permission(question):
+     return False
+ 
+ 
++def confirm_packaged_override(images_dir, override_packaged):
++    """
++    If the images in images_dir belong to a package, make sure that the user
++    really wants to overwrite them. This is not covered by --yes.
++
++    Returns True if it is OK to write to images_dir.
++    """
++    if not os.path.isdir(images_dir):
++        return True
++    packages = []
++    for name in sorted(os.listdir(images_dir)):
++        if name.startswith(_PACKAGED_MARKER_PREFIX):
++            with open(os.path.join(images_dir, name), 'r') as marker_file:
++                packages.append(marker_file.read().strip())
++    if not packages:
++        return True
++    log("WARN",
++        "The images in {} were installed by the package {}. The next update of "
++        "the package will replace anything that is downloaded now.".format(
++            images_dir, " and ".join(packages)))
++    if override_packaged:
++        return True
++    if sys.stdin.isatty():
++        answer = input("Overwrite the packaged images? [y/N]")
++        if answer and answer[0].lower() == 'y':
++            return True
++    log("ERROR",
++        "Not overwriting packaged images. Use --install-location to download to "
++        "another directory, or --override-packaged to overwrite them.")
++    return False
++
++
+ class TemporaryDirectory:
+     """Class to create a temporary directory"""
+     def __enter__(self):
+@@ -623,6 +661,8 @@ def main():
+                 log("INFO", "[Dry Run] Fetch target: {}".format(
+                     target_info.get("filename")))
+             return True
++        if not confirm_packaged_override(images_dir, args.override_packaged):
++            return False
+         with TemporaryDirectory() as temp_dir:
+             for target_info in targets_info:
+                 update_target(

@@ -2,4 +2,6 @@ opt/uhd/@SERIES@/bin
 opt/uhd/@SERIES@/lib/uhd/examples
 opt/uhd/@SERIES@/lib/uhd/utils
 opt/uhd/@SERIES@/share/man
+@SINCE 4.8@
 opt/uhd/@SERIES@/share/uhd/rfnoc-newmod
+@END@

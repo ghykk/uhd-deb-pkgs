@@ -1,0 +1,38 @@
+From 0bb326496aaff8a4cf93bfe3c7aca67b2195f7bc Mon Sep 17 00:00:00 2001
+From: Grant Meyerhoff <grant.meyerhoff@ni.com>
+Date: Thu, 10 Dec 2020 16:57:29 -0600
+Subject: [PATCH 047/145] uhd: throw error if edge list is empty
+
+---
+ host/lib/usrp/multi_usrp_rfnoc.cpp | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/host/lib/usrp/multi_usrp_rfnoc.cpp b/host/lib/usrp/multi_usrp_rfnoc.cpp
+index a21d7c842..bf2fbdb07 100644
+--- a/host/lib/usrp/multi_usrp_rfnoc.cpp
++++ b/host/lib/usrp/multi_usrp_rfnoc.cpp
+@@ -305,6 +305,10 @@ public:
+         for (size_t strm_port = 0; strm_port < args.channels.size(); ++strm_port) {
+             auto rx_channel = args.channels.at(strm_port);
+             auto rx_chain   = _get_rx_chan(rx_channel);
++            if (rx_chain.edge_list.empty()) {
++                throw uhd::runtime_error("Graph edge list is empty for rx channel "
++                                         + std::to_string(rx_channel));
++            }
+             UHD_LOG_TRACE("MULTI_USRP",
+                 "Connecting " << rx_chain.edge_list.back().src_blockid << ":"
+                               << rx_chain.edge_list.back().src_port
+@@ -386,6 +390,10 @@ public:
+         for (size_t strm_port = 0; strm_port < args.channels.size(); ++strm_port) {
+             auto tx_channel = args.channels.at(strm_port);
+             auto tx_chain   = _get_tx_chan(tx_channel);
++            if (tx_chain.edge_list.empty()) {
++                throw uhd::runtime_error("Graph edge list is empty for tx channel "
++                                         + std::to_string(tx_channel));
++            }
+             UHD_LOG_TRACE("MULTI_USRP",
+                 "Connecting TxStreamer:" << strm_port << " -> "
+                                          << tx_chain.edge_list.back().dst_blockid << ":"
+-- 
+2.30.2
+

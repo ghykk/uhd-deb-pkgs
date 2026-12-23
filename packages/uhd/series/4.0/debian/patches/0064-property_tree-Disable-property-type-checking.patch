@@ -1,0 +1,80 @@
+From 522506827916aa88e08fdea29f3472dcdb206a31 Mon Sep 17 00:00:00 2001
+From: michael-west <michael.west@ettus.com>
+Date: Sat, 6 Feb 2021 01:07:41 -0800
+Subject: [PATCH 064/145] property_tree: Disable property type checking
+
+Type checking of properties did not work because the hash code for the
+type_index can be different between the application and the library.
+Since the _access_with_type_check() method was added to the API, the
+implementation was modified to just redirect the call to the _access()
+method in order to preserve the API.
+
+Signed-off-by: michael-west <michael.west@ettus.com>
+---
+ host/lib/property_tree.cpp   | 22 ++++++----------------
+ host/tests/property_test.cpp | 18 ------------------
+ 2 files changed, 6 insertions(+), 34 deletions(-)
+
+diff --git a/host/lib/property_tree.cpp b/host/lib/property_tree.cpp
+index ba9670913..42bade959 100644
+--- a/host/lib/property_tree.cpp
++++ b/host/lib/property_tree.cpp
+@@ -194,23 +194,13 @@ public:
+     }
+ 
+     std::shared_ptr<void>& _access_with_type_check(
+-        const fs_path& path_, std::type_index expected_prop_type) const
++        const fs_path& path_, std::type_index /*expected_prop_type*/) const
+     {
+-        const fs_path path = _root / path_;
+-        boost::mutex::scoped_lock lock(_guts->mutex);
+-
+-        node_type* node = &_guts->root;
+-        for (const std::string& name : path_tokenizer(path)) {
+-            if (not node->has_key(name))
+-                throw_path_not_found(path);
+-            node = &(*node)[name];
+-        }
+-        if (node->prop.get() == NULL)
+-            throw uhd::runtime_error("Cannot access! Property uninitialized at: " + path);
+-        if (node->prop_type_hash != expected_prop_type.hash_code())
+-            throw uhd::runtime_error(
+-                "Cannot access! Property types do not match at: " + path);
+-        return node->prop;
++        // FIXME:  The type check didn't actually work because the hash code
++        // for the type_index can be different between the application and the
++        // library.  Leaving the this method implementation in place because
++        // it was added to the API.
++        return _access(path_);
+     }
+ 
+ private:
+diff --git a/host/tests/property_test.cpp b/host/tests/property_test.cpp
+index dbd39000f..9776dd91b 100644
+--- a/host/tests/property_test.cpp
++++ b/host/tests/property_test.cpp
+@@ -265,21 +265,3 @@ BOOST_AUTO_TEST_CASE(test_prop_operators)
+     path4              = path4 / x;
+     BOOST_CHECK_EQUAL(path4, "/root/2");
+ }
+-
+-BOOST_AUTO_TEST_CASE(test_mismatched_type_access)
+-{
+-    uhd::property_tree::sptr tree = uhd::property_tree::make();
+-
+-    // accesses of the correct type should succeed
+-    tree->create<int>("/intprop");
+-    tree->create<double>("/doubleprop");
+-    tree->create<std::string>("/stringprop");
+-    BOOST_CHECK_NO_THROW(tree->access<int>("/intprop"));
+-    BOOST_CHECK_NO_THROW(tree->access<double>("/doubleprop"));
+-    BOOST_CHECK_NO_THROW(tree->access<std::string>("/stringprop"));
+-
+-    // accesses of the incorrect type should throw an exception
+-    BOOST_CHECK_THROW(tree->access<int>("/doubleprop"), uhd::runtime_error);
+-    BOOST_CHECK_THROW(tree->access<double>("/stringprop"), uhd::runtime_error);
+-    BOOST_CHECK_THROW(tree->access<std::string>("/intprop"), uhd::runtime_error);
+-}
+-- 
+2.30.2
+

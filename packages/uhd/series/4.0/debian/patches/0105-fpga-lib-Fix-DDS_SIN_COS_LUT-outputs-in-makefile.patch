@@ -1,0 +1,25 @@
+From a74e2a3c57f5c96e5c9f57c49b572d8af713a5da Mon Sep 17 00:00:00 2001
+From: Paul Butler <c.paul.butler@gmail.com>
+Date: Wed, 24 Mar 2021 15:59:52 +0100
+Subject: [PATCH 105/145] fpga: lib: Fix DDS_SIN_COS_LUT outputs in makefile
+
+---
+ fpga/usrp3/lib/ip/Makefile.inc | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/fpga/usrp3/lib/ip/Makefile.inc b/fpga/usrp3/lib/ip/Makefile.inc
+index 6baaa0852..0996cac94 100644
+--- a/fpga/usrp3/lib/ip/Makefile.inc
++++ b/fpga/usrp3/lib/ip/Makefile.inc
+@@ -62,7 +62,7 @@ $(LIB_IP_DIVIDE_INT32_OUTS) \
+ $(LIB_IP_DIVIDE_UINT32_OUTS) \
+ $(LIB_IP_DIVIDE_INT16_INT32_OUTS) \
+ $(LIB_IP_COMPLEX_MULTIPLIER_DDS_OUTS) \
+-$(LIB_IP_DDS_SIN_COS_LUT_OUTS)
++$(LIB_IP_DDS_SIN_COS_LUT_ONLY_OUTS)
+ 
+ lib_ip: $(LIB_IP_SYNTH_OUTPUTS)
+ 
+-- 
+2.30.2
+

@@ -1,0 +1,53 @@
+From aeb014a7534548a9252db1bbbd234688bcaa4ca7 Mon Sep 17 00:00:00 2001
+From: Matthew Crymble <matthew.crymble@ni.com>
+Date: Wed, 20 Jan 2021 16:30:10 -0600
+Subject: [PATCH 068/145] devtest: lower rate for rx_all_chans_fast test
+
+Using 12.5 MS/s exceeded the maximum throughput when using 4 channels over 1 GbE
+---
+ host/tests/devtest/devtest_x3x0.py | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/host/tests/devtest/devtest_x3x0.py b/host/tests/devtest/devtest_x3x0.py
+index ce522206c..7c81ee9bf 100755
+--- a/host/tests/devtest/devtest_x3x0.py
++++ b/host/tests/devtest/devtest_x3x0.py
+@@ -19,7 +19,7 @@ rx_chans = num_chans['rx']
+ 
+ from benchmark_rate_test import uhd_benchmark_rate_test
+ uhd_benchmark_rate_test.tests = {}
+-for (rate, speed) in [(1e6, 'slow'), (12.5e6, 'fast')]:
++for (rate, speed) in [(1e6, 'slow'), (25e6, 'fast')]:
+     for chan in range(tx_chans):
+         uhd_benchmark_rate_test.tests.update({
+             'tx_chan{}_{}'.format(chan, speed): {
+@@ -48,7 +48,7 @@ for (rate, speed) in [(1e6, 'slow'), (12.5e6, 'fast')]:
+                 'duration': 1,
+                 'direction': 'tx',
+                 'chan': all_chans_str,
+-                'rate': rate,
++                'rate': rate if speed == 'slow' else rate / tx_chans,
+                 'acceptable-underruns': 10,
+                 'tx_buffer': (0.1*1e6)+32e6*8*1/32,  # 32 MB DRAM for each channel (32 bit OTW format),
+             }
+@@ -60,7 +60,7 @@ for (rate, speed) in [(1e6, 'slow'), (12.5e6, 'fast')]:
+                 'duration': 1,
+                 'direction': 'rx',
+                 'chan': all_chans_str,
+-                'rate': rate,
++                'rate': rate if speed == 'slow' else rate / rx_chans,
+                 'rx_buffer': 0.1*1e6,
+             }
+         })
+@@ -83,7 +83,7 @@ for (rate, speed) in [(1e6, 'slow'), (12.5e6, 'fast')]:
+                 'duration': 1,
+                 'direction': 'tx,rx',
+                 'chan': all_chans_str,
+-                'rate': rate,
++                'rate': rate if speed == 'slow' else rate / tx_chans,
+                 'acceptable-underruns': 500,
+                 'tx_buffer': (0.1*1e6)+32e6*8*1/32,  # 32 MB DRAM for each channel (32 bit OTW format),
+                 'rx_buffer': 0.1*1e6,
+-- 
+2.30.2
+

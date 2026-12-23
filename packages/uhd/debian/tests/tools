@@ -7,6 +7,7 @@ prefix=/opt/uhd/@SERIES@
 work=$(mktemp -d -p "${AUTOPKGTEST_TMP:-/tmp}")
 cd "$work"
 
+@SINCE 4.2@
 echo "usrpctl probe runs the uhd_usrp_probe of this version"
 mkdir path
 cat > path/uhd_usrp_probe <<'EOF'
@@ -49,10 +50,62 @@ chmod +x path/python3
 # This needs the compiled part of the Python module.
 PATH=$work/path:$PATH $prefix/bin/usrpctl find > find.log 2>&1 || true
 grep "No USRP found" find.log || { cat find.log; exit 1; }
+
+@END@
+@SINCE 4.5 BEFORE 4.11@
+echo "usrpctl reset -mpm sends the requests to the device"
+cat > reset.py <<EOF
+# Run usrpctl with a device that only answers the requests of this command
+import runpy
+import socket
+import sys
+import threading
+
+import msgpack
+
+sys.path.insert(0, "$prefix/lib/python3/dist-packages")
+import uhd
+from uhd.usrpctl.commands import reset
+
+TOKEN = b"0123456789"
+requests = []
+
+
+def serve(server):
+    connection, _ = server.accept()
+    unpacker = msgpack.Unpacker(raw=False)
+    while data := connection.recv(4096):
+        unpacker.feed(data)
+        for kind, request_id, method, arguments in unpacker:
+            requests.append((kind, method, arguments))
+            response = msgpack.packb([1, request_id, None, TOKEN])
+            # Not every response arrives in one piece
+            connection.sendall(response[:3])
+            connection.sendall(response[3:])
+
+
+server = socket.create_server(("127.0.0.1", 0))
+threading.Thread(target=serve, args=(server,), daemon=True).start()
+reset.MPM_RPC_PORT = server.getsockname()[1]
+uhd.find = lambda args: [uhd.types.DeviceAddr("mgmt_addr=127.0.0.1")]
+sys.argv = ["$prefix/bin/usrpctl", "reset", "-mpm"]
+try:
+    runpy.run_path(sys.argv[0], run_name="__main__")
+except SystemExit as exit:
+    assert not exit.code, exit.code
+assert requests == [(0, "claim", ["usrpctl"]), (0, "reset_timer_and_mgr", [TOKEN])], requests
+EOF
+/usr/bin/python3 reset.py > reset.log 2>&1 || { cat reset.log; exit 1; }
+grep "MPM reset successfully" reset.log || { cat reset.log; exit 1; }
+
+@END@
+echo "No script uses the first Python in PATH"
 if grep -rIE '^#!.*env python' $prefix/bin $prefix/lib; then
     exit 1
 fi
+@SINCE 4.8@
 
 echo "rfnoc_modtool create"
 $prefix/bin/rfnoc_modtool create example
 [ -f rfnoc-example/CMakeLists.txt ]
+@END@

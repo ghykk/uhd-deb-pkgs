@@ -1,0 +1,30 @@
+From 18776878718e71c444dca5891bbc702ee7468f1d Mon Sep 17 00:00:00 2001
+From: Joerg Hofrichter <joerg.hofrichter@ni.com>
+Date: Thu, 26 Nov 2020 14:41:05 +0100
+Subject: [PATCH 038/145] docs: mpm: correct ? notation to display help
+
+For displaying the docstring of a command, the ? character needs to
+be prepended to the command, not appended.
+---
+ host/docs/mpm.dox | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/host/docs/mpm.dox b/host/docs/mpm.dox
+index 2642eca42..d53025fb5 100644
+--- a/host/docs/mpm.dox
++++ b/host/docs/mpm.dox
+@@ -71,9 +71,9 @@ argument is a network address at which the device can be reached.
+ 
+ If the connection succeeds, commands can be directly entered on the command
+ line. MPM Shell supports tab completion and on-line help using the `?` operator:
+-By appending it to a command, its docstring will be displayed.
++By prepending it to a command, its docstring will be displayed.
+ 
+-    > get_clock_source?
++    > ?get_clock_source
+ 
+ Arguments to the commands can simply be appended to the command itself:
+ 
+-- 
+2.30.2
+

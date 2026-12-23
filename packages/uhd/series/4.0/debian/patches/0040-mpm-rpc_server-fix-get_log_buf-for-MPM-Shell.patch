@@ -1,0 +1,28 @@
+From fe42ec483a66b49d969ed521d34227a57ea2ba69 Mon Sep 17 00:00:00 2001
+From: Joerg Hofrichter <joerg.hofrichter@ni.com>
+Date: Fri, 4 Dec 2020 11:28:22 +0100
+Subject: [PATCH 040/145] mpm: rpc_server: fix get_log_buf for MPM Shell
+
+Fix the issue that the method 'get_log_buf' was not accessible from
+MPM Shell.
+---
+ mpm/python/usrp_mpm/rpc_server.py | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/mpm/python/usrp_mpm/rpc_server.py b/mpm/python/usrp_mpm/rpc_server.py
+index 65428f116..966d152c3 100644
+--- a/mpm/python/usrp_mpm/rpc_server.py
++++ b/mpm/python/usrp_mpm/rpc_server.py
+@@ -53,7 +53,8 @@ class MPMServer(RPCServer):
+     RPC calls to appropiate calls in the periph_manager and dboard_managers.
+     """
+     # This is a list of methods in this class which require a claim
+-    default_claimed_methods = ['init', 'update_component', 'reclaim', 'unclaim']
++    default_claimed_methods = ['init', 'update_component', 'reclaim', 'unclaim',
++                               'get_log_buf']
+ 
+     ###########################################################################
+     # RPC Server Initialization
+-- 
+2.30.2
+

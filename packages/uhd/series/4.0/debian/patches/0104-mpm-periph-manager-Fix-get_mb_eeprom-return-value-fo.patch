@@ -1,0 +1,36 @@
+From 8f27330585eeb91bc503e9275cc5d4a04b14cf38 Mon Sep 17 00:00:00 2001
+From: Martin Braun <martin.braun@ettus.com>
+Date: Tue, 16 Mar 2021 17:18:47 +0100
+Subject: [PATCH 104/145] mpm: periph manager: Fix get_mb_eeprom() return value
+ formatting
+
+The get_mb_eeprom() RPC call is supposed to return a string -> string
+map and thus converts all EEPROM entries to strings. However, for raw
+strings, the existing conversion (using str()) was not correct (we need
+to decode raw strings first).
+
+This would lead to things like the serial being returned as b'ABCD123'
+instead of just ABCD123.
+---
+ mpm/python/usrp_mpm/periph_manager/base.py | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/mpm/python/usrp_mpm/periph_manager/base.py b/mpm/python/usrp_mpm/periph_manager/base.py
+index eb24992b3..b933ca8a8 100644
+--- a/mpm/python/usrp_mpm/periph_manager/base.py
++++ b/mpm/python/usrp_mpm/periph_manager/base.py
+@@ -804,7 +804,10 @@ class PeriphManagerBase(object):
+ 
+         All key/value pairs are string -> string
+         """
+-        return {k: str(v) for k, v in iteritems(self._eeprom_head)}
++        return {
++            k: v.decode() if isinstance(v, bytes) else str(v)
++            for k, v in iteritems(self._eeprom_head)
++        }
+ 
+     def set_mb_eeprom(self, eeprom_vals):
+         """
+-- 
+2.30.2
+

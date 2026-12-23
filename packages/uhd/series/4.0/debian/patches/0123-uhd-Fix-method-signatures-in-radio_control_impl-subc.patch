@@ -1,0 +1,132 @@
+From 1d73f16078e00d3836e18636f391a212712f7894 Mon Sep 17 00:00:00 2001
+From: Aaron Rossetto <aaron.rossetto@ni.com>
+Date: Tue, 4 May 2021 13:37:01 -0500
+Subject: [PATCH 123/145] uhd: Fix method signatures in radio_control_impl
+ subclasses
+
+---
+ .../lib/usrp/dboard/magnesium/magnesium_radio_control.cpp | 8 ++++----
+ .../lib/usrp/dboard/magnesium/magnesium_radio_control.hpp | 8 ++++----
+ host/lib/usrp/dboard/rhodium/rhodium_radio_control.hpp    | 4 ++--
+ host/lib/usrp/dboard/rhodium/rhodium_radio_control_lo.cpp | 4 ++--
+ 4 files changed, 12 insertions(+), 12 deletions(-)
+
+diff --git a/host/lib/usrp/dboard/magnesium/magnesium_radio_control.cpp b/host/lib/usrp/dboard/magnesium/magnesium_radio_control.cpp
+index c7a0cf60f..9a1055819 100644
+--- a/host/lib/usrp/dboard/magnesium/magnesium_radio_control.cpp
++++ b/host/lib/usrp/dboard/magnesium/magnesium_radio_control.cpp
+@@ -804,7 +804,7 @@ void magnesium_radio_control_impl::set_rx_lo_source(
+ 
+ const std::string magnesium_radio_control_impl::get_rx_lo_source(
+     const std::string& name, const size_t /*chan*/
+-    ) const
++    )
+ {
+     if (name == MAGNESIUM_LO1) {
+         // TODO: should we use this from cache?
+@@ -880,7 +880,7 @@ std::vector<std::string> magnesium_radio_control_impl::get_tx_lo_names(
+ 
+ std::vector<std::string> magnesium_radio_control_impl::get_tx_lo_sources(
+     const std::string& name, const size_t /*chan*/
+-    ) const
++    )
+ {
+     if (name == MAGNESIUM_LO2) {
+         return std::vector<std::string>{"internal"};
+@@ -1110,7 +1110,7 @@ eeprom_map_t magnesium_radio_control_impl::get_db_eeprom()
+ /**************************************************************************
+  * Sensor API
+  *************************************************************************/
+-std::vector<std::string> magnesium_radio_control_impl::get_rx_sensor_names(size_t)
++std::vector<std::string> magnesium_radio_control_impl::get_rx_sensor_names(size_t) const
+ {
+     auto sensor_names = _rpcc->request_with_token<std::vector<std::string>>(
+         this->_rpc_prefix + "get_sensors", "RX");
+@@ -1129,7 +1129,7 @@ sensor_value_t magnesium_radio_control_impl::get_rx_sensor(
+         _rpc_prefix + "get_sensor", "RX", name, chan));
+ }
+ 
+-std::vector<std::string> magnesium_radio_control_impl::get_tx_sensor_names(size_t)
++std::vector<std::string> magnesium_radio_control_impl::get_tx_sensor_names(size_t) const
+ {
+     auto sensor_names = _rpcc->request_with_token<std::vector<std::string>>(
+         this->_rpc_prefix + "get_sensors", "TX");
+diff --git a/host/lib/usrp/dboard/magnesium/magnesium_radio_control.hpp b/host/lib/usrp/dboard/magnesium/magnesium_radio_control.hpp
+index ada34157b..cc0c7a6f1 100644
+--- a/host/lib/usrp/dboard/magnesium/magnesium_radio_control.hpp
++++ b/host/lib/usrp/dboard/magnesium/magnesium_radio_control.hpp
+@@ -122,13 +122,13 @@ public:
+         const std::string& name, const size_t chan) const override;
+     void set_rx_lo_source(
+         const std::string& src, const std::string& name, const size_t chan) override;
+-    const std::string get_rx_lo_source(const std::string& name, const size_t chan) const;
++    const std::string get_rx_lo_source(const std::string& name, const size_t chan) override;
+     double set_rx_lo_freq(
+         double freq, const std::string& name, const size_t chan) override;
+     double get_rx_lo_freq(const std::string& name, const size_t chan) override;
+     std::vector<std::string> get_tx_lo_names(const size_t chan) const override;
+     std::vector<std::string> get_tx_lo_sources(
+-        const std::string& name, const size_t chan) const;
++        const std::string& name, const size_t chan) override;
+     freq_range_t get_tx_lo_freq_range(
+         const std::string& name, const size_t chan) override;
+     void set_tx_lo_source(
+@@ -156,9 +156,9 @@ public:
+     /**************************************************************************
+      * Sensor API
+      *************************************************************************/
+-    std::vector<std::string> get_rx_sensor_names(size_t chan);
++    std::vector<std::string> get_rx_sensor_names(size_t chan) const override;
+     uhd::sensor_value_t get_rx_sensor(const std::string& name, size_t chan) override;
+-    std::vector<std::string> get_tx_sensor_names(size_t chan);
++    std::vector<std::string> get_tx_sensor_names(size_t chan) const override;
+     uhd::sensor_value_t get_tx_sensor(const std::string& name, size_t chan) override;
+ 
+     /**************************************************************************
+diff --git a/host/lib/usrp/dboard/rhodium/rhodium_radio_control.hpp b/host/lib/usrp/dboard/rhodium/rhodium_radio_control.hpp
+index 4d5ce2cbd..65ab3d58e 100644
+--- a/host/lib/usrp/dboard/rhodium/rhodium_radio_control.hpp
++++ b/host/lib/usrp/dboard/rhodium/rhodium_radio_control.hpp
+@@ -107,7 +107,7 @@ public:
+     double get_rx_lo_freq(const std::string& name, const size_t chan) override;
+     std::vector<std::string> get_tx_lo_names(const size_t chan) const override;
+     std::vector<std::string> get_tx_lo_sources(
+-        const std::string& name, const size_t chan) const;
++        const std::string& name, const size_t chan) override;
+     freq_range_t get_tx_lo_freq_range(
+         const std::string& name, const size_t chan) override;
+     void set_tx_lo_source(
+@@ -123,7 +123,7 @@ public:
+     void set_rx_lo_export_enabled(
+         const bool enabled, const std::string& name, const size_t chan) override;
+     bool get_tx_lo_export_enabled(const std::string& name, const size_t chan) override;
+-    bool get_rx_lo_export_enabled(const std::string& name, const size_t chan);
++    bool get_rx_lo_export_enabled(const std::string& name, const size_t chan) const override;
+ 
+     /**************************************************************************
+      * GPIO Controls
+diff --git a/host/lib/usrp/dboard/rhodium/rhodium_radio_control_lo.cpp b/host/lib/usrp/dboard/rhodium/rhodium_radio_control_lo.cpp
+index 717a1c94f..9ad96471e 100644
+--- a/host/lib/usrp/dboard/rhodium/rhodium_radio_control_lo.cpp
++++ b/host/lib/usrp/dboard/rhodium/rhodium_radio_control_lo.cpp
+@@ -84,7 +84,7 @@ std::vector<std::string> rhodium_radio_control_impl::get_rx_lo_names(
+ }
+ 
+ std::vector<std::string> rhodium_radio_control_impl::get_tx_lo_sources(
+-    const std::string& name, const size_t chan) const
++    const std::string& name, const size_t chan)
+ {
+     RFNOC_LOG_TRACE("get_tx_lo_sources(name=" << name << ", chan=" << chan << ")");
+     UHD_ASSERT_THROW(chan == 0);
+@@ -384,7 +384,7 @@ bool rhodium_radio_control_impl::get_tx_lo_export_enabled(
+ }
+ 
+ bool rhodium_radio_control_impl::get_rx_lo_export_enabled(
+-    const std::string& name, const size_t chan)
++    const std::string& name, const size_t chan) const
+ {
+     RFNOC_LOG_TRACE("get_rx_lo_export_enabled(name=" << name << ", chan=" << chan << ")");
+     UHD_ASSERT_THROW(chan == 0);
+-- 
+2.30.2
+
