@@ -339,8 +339,22 @@ class ReleaseTest(TemporaryDirectoryTest):
             capture_output=True,
         )
 
+    def add_wheel(self, series, suite):
+        artifact = self.directory / f"artifacts/wheels-{series}-{suite}-amd64"
+        artifact.mkdir(parents=True)
+        (artifact / f"uhd-{series}-{suite}.whl").touch()
+
+    def test_collect_wheels(self):
+        self.add_artifacts()
+        self.add_wheel("4.11", "trixie")
+        self.add_wheel("4.11", "forky")
+        self.add_wheel("4.1", "trixie")
+        wheels = {name for name in self.collect("uhd-4.11") if name.endswith(".whl")}
+        self.assertEqual(wheels, {"uhd-4.11-trixie.whl", "uhd-4.11-forky.whl"})
+
     def test_collect_package_for_all_architectures(self):
         self.add_artifacts()
+        self.add_wheel("4.11", "trixie")
         names = "uhd-common_1_all.deb", "uhd-defaults_1_source.tar"
         expected = {f"{suite}_{name}" for suite in ("trixie", "forky") for name in names}
         self.assertEqual(self.collect("uhd-defaults"), expected)

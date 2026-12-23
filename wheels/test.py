@@ -1,0 +1,79 @@
+"""Check an installed uhd wheel. Used by tools/test-wheels.
+
+Usage: test.py SERIES
+
+What must happen depends on which libraries are installed:
+- With libuhd-SERIES, the wheel loads that one, also if there are others.
+- Otherwise, with Debian's own package of the same version, it loads that one.
+- Otherwise, the import fails, also if other versions of UHD are installed.
+"""
+
+import glob
+import importlib
+import subprocess
+import sys
+
+import numpy
+
+series = sys.argv[1]
+ours = f"/opt/uhd/{series}"
+installed = glob.glob("/opt/uhd/[0-9]*/lib/libuhd.so.*") + glob.glob("/usr/lib/*/libuhd.so.*")
+print("Installed libraries:", *installed or ["none"])
+expected = [path for path in installed if path.startswith(f"{ours}/")]
+expected = expected or [path for path in installed if f"/libuhd.so.{series}." in path]
+
+try:
+    import uhd
+    from uhd import libpyuhd
+except ImportError as error:
+    assert not expected, error
+    assert f"libuhd.so.{series}." in str(error), error
+    print(f"OK: {error}")
+    sys.exit()
+assert expected, "The import worked without a library of this version"
+
+# Not the module of the package python3-uhd-X.Y
+assert not uhd.__file__.startswith("/opt/"), uhd.__file__
+with open("/proc/self/maps") as maps:
+    loaded = {line.split()[-1] for line in maps if "/libuhd.so" in line}
+assert loaded == {expected[0]}, loaded
+assert uhd.get_version_string().startswith(f"{series}."), uhd.get_version_string()
+if expected[0].startswith(ours):
+    # The images are in share/uhd/images below this.
+    assert uhd.get_pkg_path() == ours, uhd.get_pkg_path()
+
+# Before UHD 4.11, "usrpctl reset -mpm" needs msgpack, which "import uhd" does not.
+# Nothing listens on this port, so it fails after it has loaded msgpack.
+if tuple(map(int, series.split("."))) < (4, 11):
+    reset = importlib.import_module("uhd.usrpctl.commands.reset")
+    try:
+        reset.MPMClient("127.0.0.1", 1, timeout=5)
+    except ConnectionRefusedError:
+        pass
+
+# Pass values in both directions.
+assert uhd.types.TimeSpec(1.5).get_real_secs() == 1.5
+args = uhd.usrp.StreamArgs("fc32", "sc16")
+args.channels = [0, 1]
+assert list(args.channels) == [0, 1]
+
+# Before UHD 4.10, this passes a boost::optional to the library. It crashes if the
+# library was built with another version of Boost and the wheel does not notice.
+chdr = libpyuhd.chdr
+header = chdr.ChdrHeader()
+header.pkt_type = chdr.PacketType.DATA_WITH_TS
+packet = chdr.ChdrPacket(chdr.ChdrWidth.W64, header, bytes(range(16)), 0x1122334455667788, b"")
+packet = chdr.ChdrPacket.deserialize(chdr.ChdrWidth.W64, packet.serialize())
+assert packet.get_timestamp() == 0x1122334455667788
+
+# No device is there, so this only checks that the search and its error work.
+try:
+    uhd.usrp.MultiUSRP("type=b200")
+except (LookupError, RuntimeError) as error:
+    assert "No devices found" in str(error), error
+else:
+    raise AssertionError("Found a device")
+
+subprocess.run(["rfnoc_modtool", "--help"], check=True, stdout=subprocess.DEVNULL)
+
+print(f"OK: {expected[0]}, Python {sys.version.split()[0]}, NumPy {numpy.__version__}")

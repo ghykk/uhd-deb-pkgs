@@ -42,6 +42,8 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       series: ${{ steps.select.outputs.series }}
+      wheels: ${{ steps.select.outputs.wheels }}
+      wheel_series: ${{ steps.select.outputs.wheel_series }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -61,6 +63,13 @@ jobs:
             *) echo "$SERIES" | jq -r '.[]' > list ;;
           esac
           echo "series=$(jq -cRn '[inputs]' list)" | tee -a "$GITHUB_OUTPUT"
+          # Python wheels exist since 4.8. Those before 4.10 need the same version of
+          # Boost as the library, so each Debian release has its own.
+          wheels=$(jq -cRn '[inputs | (split(".") | map(tonumber)) as $version
+            | select($version >= [4, 8])
+            | {series: ., dist: "trixie"}, (select($version < [4, 10]) | {series: ., dist: "forky"})]' list)
+          echo "wheels=$wheels" | tee -a "$GITHUB_OUTPUT"
+          echo "wheel_series=$(echo "$wheels" | jq -c 'map(.series) | unique')" | tee -a "$GITHUB_OUTPUT"
 
   uhd:
     name: uhd ${{ matrix.series }} (${{ matrix.dist }}, ${{ matrix.arch }})
@@ -165,6 +174,130 @@ jobs:
           source=$(tools/build-package uhd/${{ matrix.series }} --prepare)
           autopkgtest $(ls artifacts/*_all.deb artifacts/*_${{ matrix.arch }}.deb | grep -v dbgsym) "$source/" -- null
 
+  wheels:
+    name: Wheels ${{ matrix.wheels.series }} (${{ matrix.wheels.dist }}, ${{ matrix.arch }})
+    needs: [series, uhd]
+    if: needs.series.outputs.wheels != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        wheels: ${{ fromJSON(needs.series.outputs.wheels) }}
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    container: debian:${{ matrix.wheels.dist }}
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      SERIES: ${{ matrix.wheels.series }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: uhd-${{ matrix.wheels.series }}-${{ matrix.wheels.dist }}-${{ matrix.arch }}
+          path: artifacts/
+      # uhd-common is only in the amd64 artifact.
+      - if: matrix.arch != 'amd64'
+        uses: actions/download-artifact@v8
+        with:
+          name: uhd-${{ matrix.wheels.series }}-${{ matrix.wheels.dist }}-amd64
+          path: artifacts/
+      - name: Install build tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates cmake curl dpkg-dev g++ \
+            ninja-build ./artifacts/uhd-common_*_all.deb \
+            ./artifacts/libuhd-${SERIES}_*_${{ matrix.arch }}.deb \
+            ./artifacts/uhd-dev-${SERIES}_*_${{ matrix.arch }}.deb
+      - &setup-uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - run: tools/build-wheels "$SERIES"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheels-${{ matrix.wheels.series }}-${{ matrix.wheels.dist }}-${{ matrix.arch }}
+          path: build/wheels/
+          if-no-files-found: error
+          retention-days: 7
+
+  test-wheels:
+    # With the wheels of both Debian releases, to check that uv selects the right one.
+    name: Test wheels ${{ matrix.series }} (${{ matrix.dist }}, ${{ matrix.arch }})
+    needs: [series, wheels]
+    strategy:
+      fail-fast: false
+      matrix:
+        series: ${{ fromJSON(needs.series.outputs.wheel_series) }}
+        dist: [trixie, forky]
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    container: debian:${{ matrix.dist }}
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      SERIES: ${{ matrix.series }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: uhd-${{ matrix.series }}-${{ matrix.dist }}-${{ matrix.arch }}
+          path: artifacts/
+      # uhd-common is only in the amd64 artifact.
+      - if: matrix.arch != 'amd64'
+        uses: actions/download-artifact@v8
+        with:
+          name: uhd-${{ matrix.series }}-${{ matrix.dist }}-amd64
+          path: artifacts/
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: wheels-${{ matrix.series }}-*
+          merge-multiple: true
+          path: wheels-dist/
+      - name: Install test tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates
+      - *setup-uv
+      # The test knows what must happen for the libraries that are installed.
+      - name: Test without any library
+        run: tools/test-wheels "$SERIES" wheels-dist 3.13
+      - name: Test with only Debian's library
+        run: |
+          apt-get install -y --no-install-recommends libuhd-dev
+          tools/test-wheels "$SERIES" wheels-dist 3.13
+      - name: Test with the library in /opt/uhd as well
+        run: |
+          apt-get install -y --no-install-recommends ./artifacts/uhd-common_*_all.deb \
+            ./artifacts/libuhd-${SERIES}_*_${{ matrix.arch }}.deb
+          tools/test-wheels "$SERIES" wheels-dist
+
+  test-wheels-together:
+    name: Test wheels of several versions
+    needs: [series, wheels]
+    if: contains(needs.series.outputs.wheel_series, ',')
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      ALL_SERIES: ${{ join(fromJSON(needs.series.outputs.wheel_series), ' ') }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: "*-trixie-amd64"
+          path: artifacts/
+      - name: Install all versions of libuhd
+        run: |
+          mkdir wheels-dist
+          # The same in all artifacts
+          set -- $(ls ./artifacts/uhd-*/uhd-common_*_all.deb | head -n 1)
+          for series in $ALL_SERIES; do
+            mv artifacts/wheels-$series-trixie-amd64/*.whl wheels-dist/
+            set -- "$@" ./artifacts/uhd-$series-trixie-amd64/libuhd-${series}_*.deb
+          done
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates libuhd-dev "$@"
+      - *setup-uv
+      - run: for series in $ALL_SERIES; do tools/test-wheels "$series" wheels-dist 3.13; done
+
   system:
     # Directly on the virtual machine, because this needs systemd and changes
     # kernel settings.
@@ -199,7 +332,9 @@ jobs:
   release-files:
     # Only a check. release.yml does the same when it publishes a version.
     name: Collect release files of uhd ${{ matrix.series }}
-    needs: [series, uhd]
+    needs: [series, uhd, wheels]
+    # There are no wheels for old versions.
+    if: ${{ !cancelled() && needs.uhd.result == 'success' && needs.wheels.result != 'failure' }}
     strategy:
       fail-fast: false
       matrix:
@@ -209,10 +344,10 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          pattern: uhd-${{ matrix.series }}-*
+          pattern: "*-${{ matrix.series }}-*"
           path: artifacts/
       - run: |
-          for source in $(ls artifacts | sed 's/-[^-]*-[^-]*$//' | sort -u); do
+          for source in $(ls artifacts | grep '^uhd-' | sed 's/-[^-]*-[^-]*$//' | sort -u); do
             tools/release collect "$source" artifacts "release-$source"
             ls -l "release-$source"
             for archive in "release-$source"/*_source.tar; do

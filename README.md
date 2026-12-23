@@ -33,6 +33,10 @@ cmake -DCMAKE_PREFIX_PATH=/opt/uhd/4.11 ...    # build with it
 sudo update-alternatives --config uhd          # change /opt/uhd/current
 ```
 
+For Debian's own Python, install `python3-uhd-X.Y` and set
+`PYTHONPATH=/opt/uhd/X.Y/lib/python3/dist-packages`. For other versions of Python and
+for virtual environments, use the [wheels](#python-wheels).
+
 `find_package(UHD 4.11)` means "4.11 or newer". Use `find_package(UHD 4.11...<4.12)`
 to exclude newer versions.
 
@@ -52,6 +56,64 @@ Do not mix two versions in one process, for example through a plugin that was
 built with another version. The library has no versioned symbols, so one version
 would silently run the code of the other.
 
+## Python wheels
+
+There are wheels of the `uhd` module for UHD 4.8 and later, for Python 3.10 to 3.14 on
+amd64 and arm64. A wheel has only the Python module. It loads the library from
+`/opt/uhd/X.Y`, so `libuhd-X.Y` must be installed, and it uses the images of
+`uhd-images-X.Y`. The version of the wheel selects the version of UHD, not
+`/opt/uhd/current`.
+
+With [uv](https://docs.astral.sh/uv/), put the wheels in one directory, or on a web
+server that lists its files, and name that in `pyproject.toml`:
+
+```toml
+[project]
+name = "my-sdr-app"
+version = "0.1"
+requires-python = ">=3.12"
+dependencies = ["uhd==4.11.*"]
+
+[[tool.uv.index]]
+name = "uhd"
+url = "/srv/wheels" # or http://...
+format = "flat"
+explicit = true     # only for uhd, everything else still comes from PyPI
+
+[tool.uv.sources]
+uhd = { index = "uhd" }
+```
+
+`uv add "uhd==4.9.*"` changes the version. To run one script with another version, use
+`uv run --find-links /srv/wheels --with "uhd==4.9.*" script.py`.
+
+Which library a wheel loads depends on what is installed:
+
+| Installed | Result |
+|---|---|
+| `libuhd-X.Y` | The wheel loads `/opt/uhd/X.Y/lib/libuhd.so.X.Y.0`, whatever other versions there are |
+| Not `libuhd-X.Y`, but Debian's own UHD is version X.Y (4.8 on trixie, 4.9 on forky) | The wheel loads Debian's library, which looks for images in `/usr/share/uhd/images` |
+| Only other versions | `ImportError: libuhd.so.X.Y.0: cannot open shared object file` |
+
+If Python loads another `uhd` module than the wheel, check that `PYTHONPATH` is not set.
+
+The wheels also have the command `rfnoc_modtool`, which needs `uhd-tools-X.Y`.
+
+Before UHD 4.11, `MultiUSRP.get_mpm_client()` also needs the module `mprpc`. The wheels do
+not depend on it, because its last release on PyPI does not build with current versions
+of Python.
+
+The last part of the version, such as `+2` in `4.11.0.0+2`, is the revision of the
+Debian package that the wheel was built with. The wheels work with other revisions too.
+
+UHD 4.8 and 4.9 have separate wheels for trixie (`manylinux_2_41`) and forky
+(`manylinux_2_42`), because they pass a Boost type to the library, and the Boost
+versions of the two releases are not compatible. uv and pip select the right wheel, as
+long as the wheels of both releases are in the same place. If a virtual environment or
+the cache of uv still has the wheel of the other release, for example after an upgrade
+of Debian, `import uhd` fails with an error that says so. `uv sync --reinstall-package
+uhd` then installs the right one. From 4.10, there is one wheel for both.
+
 ## Repository layout
 
 ```
@@ -63,6 +125,7 @@ packages/uhd-images/                  the same for the images, with images.lock
                                       instead of orig
 packages/uhd-defaults/                uhd-toolkit, uhd-common and uhd-pinning-*
 tools/build-package                   puts these together and builds them
+wheels/                               build files and test of the Python wheels
 ```
 
 In the templates and their file names, `@SERIES@` stands for the version, such
@@ -99,6 +162,15 @@ sudo autopkgtest build/*.deb build/uhd-4.11-*/ -- null
 
 Only run this on a disposable machine or container, because it installs packages.
 
+The Python wheels need uv, and the packages `cmake`, `ninja-build` and `uhd-dev-X.Y`:
+
+```sh
+tools/build-wheels 4.11            # into build/wheels, for all versions of Python
+tools/test-wheels 4.11 build/wheels
+```
+
+For a new version of Python, add it to `wheels/python-versions`.
+
 ## Adding a version
 
 1. Create `packages/uhd/series/X.Y` with `orig`, `debian/changelog` and
@@ -133,7 +205,8 @@ git push origin uhd-4.11/4.11.0.0-1
 
 GitHub Actions then builds and tests the packages again and publishes them as a
 GitHub release, from which the apt repository gets them. The files start with the
-Debian release that they are for, such as `trixie_`. There is only one build of
+Debian release that they are for, such as `trixie_`. The Python wheels are in the
+release too, but the apt repository does not use them. There is only one build of
 the images, so those don't have this, and no source package.
 
 Each source package is in one `_source.tar`, so that its files keep the names that

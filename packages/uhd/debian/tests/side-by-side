@@ -40,8 +40,8 @@ images_dir() { $prefix/bin/uhd_config_info --images-dir | sed 's/.*: *//'; }
 
 echo "Python"
 loaded='import uhd; print({line.split()[-1] for line in open("/proc/self/maps") if "libuhd.so" in line})'
-[ "$(. $prefix/env.sh && /usr/bin/python3 -c "$loaded")" = "{'$(ls $prefix/lib/libuhd.so.*)'}" ]
-/usr/bin/python3 -c "$loaded" | grep "^{'/usr/lib/[^ ]*/libuhd.so.$distro_abi'}$"
+[ "$(PYTHONPATH=$prefix/lib/python3/dist-packages /usr/bin/python3 -c "$loaded")" = "{'$(ls $prefix/lib/libuhd.so.*)'}" ]
+(. $prefix/env.sh && /usr/bin/python3 -c "$loaded") | grep "^{'/usr/lib/[^ ]*/libuhd.so.$distro_abi'}$"
 
 echo "Downloader does not overwrite packaged images"
 for package in uhd-images-@SERIES@ uhd-images-mender-x4xx-@SERIES@; do
