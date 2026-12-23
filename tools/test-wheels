@@ -31,18 +31,23 @@ done
 log=$(mktemp)
 # A wheel for trixie can also be installed on forky, for example from the cache of
 # uv after an upgrade. If there is a separate one for forky, it must not be used.
+. /etc/os-release
 for python; do
+    if [ "$VERSION_CODENAME" = trixie ] || [ ! -d "/opt/uhd/$series" ]; then
+        break
+    fi
     tag=cp$(echo "$python" | tr -d .)
-    other=$(ls "$directory/uhd-$series."*"-$tag-$tag-manylinux_2_41_$(uname -m).whl" 2> /dev/null || true)
-    right=$(ls "$directory/uhd-$series."*"-$tag-$tag-manylinux_2_42_$(uname -m).whl" 2> /dev/null || true)
-    . /etc/os-release
-    if [ "$VERSION_CODENAME" = trixie ] || [ ! -d "/opt/uhd/$series" ] || [ -z "$other" ] || [ -z "$right" ]; then
-        continue
-    fi
-    if uv run --no-project --isolated --managed-python --python "$python" --with "$other" \
-        python -c "import uhd" > "$log" 2>&1 || ! grep "is for another Debian release" "$log"; then
-        cat "$log"
-        exit 1
-    fi
+    # The directory can have several revisions of the package.
+    for other in "$directory/uhd-$series."*"-$tag-$tag-manylinux_2_41_$(uname -m).whl"; do
+        right=$(echo "$other" | sed 's/manylinux_2_41_/manylinux_2_42_/')
+        if [ ! -e "$other" ] || [ ! -e "$right" ]; then
+            continue
+        fi
+        if uv run --no-project --isolated --managed-python --python "$python" --with "$other" \
+            python -c "import uhd" > "$log" 2>&1 || ! grep "is for another Debian release" "$log"; then
+            cat "$log"
+            exit 1
+        fi
+    done
 done
 rm "$log"
