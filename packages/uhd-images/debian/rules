@@ -1,0 +1,21 @@
+#!/usr/bin/make -f
+
+IMAGES = opt/uhd/@SERIES@/share/uhd/images
+PACKAGES := $(shell dh_listpackages)
+MENDER := $(filter uhd-images-mender-%,$(PACKAGES))
+
+%:
+	dh $@
+
+override_dh_auto_install:
+	set -e; for package in $(PACKAGES); do \
+		/usr/bin/python3 debian/unpack-images $$package debian/$$package/$(IMAGES); \
+	done
+
+# These run on the devices, not on the host.
+override_dh_strip override_dh_shlibdeps override_dh_dwz override_dh_strip_nondeterminism:
+
+override_dh_builddeb:
+	dh_builddeb $(addprefix -N,$(MENDER))
+	# The Mender images are compressed already.
+	$(if $(MENDER),dh_builddeb $(addprefix -p,$(MENDER)) -- -Zgzip -z1)

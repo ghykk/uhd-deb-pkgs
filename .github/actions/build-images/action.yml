@@ -1,0 +1,37 @@
+name: Build image packages
+description: Build and check the image packages of one version of UHD, in a Debian container
+
+inputs:
+  series:
+    description: Version of UHD, such as 4.11
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Install build tools
+      shell: sh
+      run: |
+        apt-get update
+        apt-get install -y --no-install-recommends build-essential ca-certificates curl debhelper lintian python3
+    - name: Build
+      shell: sh
+      run: tools/build-package uhd-images/${{ inputs.series }} -b
+    - name: Lintian
+      shell: sh
+      run: lintian --allow-root --fail-on error build/*.changes
+    - name: Check the packages
+      shell: sh
+      run: |
+        for deb in build/*.deb; do
+          package=$(dpkg-deb -f "$deb" Package)
+          dpkg-deb --fsys-tarfile "$deb" | tar -t | grep -v '/$' > files
+          echo "$package: $(stat -c %s "$deb") bytes, $(wc -l < files) files"
+          # The downloader needs this to know that the images are packaged.
+          grep -q "/\.packaged-$package$" files
+          cat files >> all-files
+        done
+        echo "Files that are in more than one package:"
+        [ -z "$(sort all-files | uniq -d | tee /dev/stderr)" ]
+        echo "Files that are too large for a GitHub release:"
+        [ -z "$(find build -name '*.deb' -size +2147483647c | tee /dev/stderr)" ]

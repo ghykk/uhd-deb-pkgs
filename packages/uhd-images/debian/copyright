@@ -1,0 +1,39 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: UHD
+Source: https://files.ettus.com/binaries/cache/
+Comment: The archives there have no license file. Ettus Research publishes most of
+ the same images as uhd-images_X.Y.Z.W.tar.xz on
+ https://github.com/EttusResearch/uhd/releases, with a LICENSE file that puts
+ them under the GPL, version 3 or later. That archive does not have the CPLD and
+ Mender images, for which Ettus Research gives no license with the download. They
+ are included here unchanged. The license of the packaging does not apply to them.
+ .
+ The source code of the FPGA images and firmware is in the directories fpga and
+ firmware of https://github.com/EttusResearch/uhd. The FPGA images also contain
+ IP cores of AMD (Xilinx), which may only be used with their devices.
+
+Files: *
+Copyright: 2010-2025 Ettus Research, a National Instruments Brand
+           2026 ghykk
+License: GPL-3+
+ This program is free software: you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation, either version 3 of the License, or
+ (at your option) any later version.
+ .
+ On Debian systems, the full text of the GNU General Public License
+ version 3 can be found in the file /usr/share/common-licenses/GPL-3.
+
+Files: *cpld*
+Copyright: 2017-2025 Ettus Research, a National Instruments Brand
+License: unspecified
+ The archives with these images do not name a license. The source code of the
+ images is in the directory fpga of https://github.com/EttusResearch/uhd, and its
+ files name the GNU Lesser General Public License, version 3 or later.
+
+Files: *.mender
+Copyright: The authors of the programs in the image
+License: various
+ These are root file systems with a Linux distribution for the devices, built from
+ https://github.com/EttusResearch/meta-ettus. They contain many programs with
+ different licenses, among them the GPL, versions 2 and 3.

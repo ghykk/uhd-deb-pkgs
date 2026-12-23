@@ -1,0 +1,60 @@
+Source: uhd-images-@SERIES@
+Section: science
+Priority: optional
+Maintainer: UHD packaging <179685410+ghykk@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), python3
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+Homepage: https://www.ettus.com
+Vcs-Git: https://github.com/ghykk/uhd-deb-pkgs.git
+Vcs-Browser: https://github.com/ghykk/uhd-deb-pkgs
+
+Package: uhd-images-@SERIES@
+Architecture: all
+Depends: ${misc:Depends}
+Enhances: libuhd-@SERIES@
+Description: USRP hardware driver @SERIES@ - firmware and FPGA images
+ The USRP Hardware Driver (UHD) loads these images onto the software defined
+ radios of Ettus Research. They only work with UHD @SERIES@.
+ .
+ This package contains the default firmware and FPGA images of all devices.
+
+Package: uhd-images-cpld-@SERIES@
+Architecture: all
+Depends: ${misc:Depends}
+Enhances: libuhd-@SERIES@
+Description: USRP hardware driver @SERIES@ - CPLD images
+ The USRP Hardware Driver (UHD) loads these images onto the software defined
+ radios of Ettus Research. They only work with UHD @SERIES@.
+ .
+ This package contains the CPLD images of the N3xx and X4xx.
+
+Package: uhd-images-mender-e3xx-@SERIES@
+Architecture: all
+Depends: ${misc:Depends}
+Enhances: libuhd-@SERIES@
+Description: USRP hardware driver @SERIES@ - file system of the E3xx
+ The USRP Hardware Driver (UHD) loads these images onto the software defined
+ radios of Ettus Research. They only work with UHD @SERIES@.
+ .
+ This package contains Mender images, which update the file system of the E3xx.
+
+Package: uhd-images-mender-n3xx-@SERIES@
+Architecture: all
+Depends: ${misc:Depends}
+Enhances: libuhd-@SERIES@
+Description: USRP hardware driver @SERIES@ - file system of the N3xx
+ The USRP Hardware Driver (UHD) loads these images onto the software defined
+ radios of Ettus Research. They only work with UHD @SERIES@.
+ .
+ This package contains Mender images, which update the file system of the N3xx.
+
+Package: uhd-images-mender-x4xx-@SERIES@
+Architecture: all
+Depends: ${misc:Depends}
+Enhances: libuhd-@SERIES@
+Description: USRP hardware driver @SERIES@ - file system of the X4xx
+ The USRP Hardware Driver (UHD) loads these images onto the software defined
+ radios of Ettus Research. They only work with UHD @SERIES@.
+ .
+ This package contains Mender images, which update the file system of the X4xx.

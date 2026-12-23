@@ -1,0 +1,118 @@
+#!/bin/sh
+# Build programs with uhd-dev-@SERIES@. This runs before the tests that need more
+# packages, so that it notices missing dependencies.
+set -eu
+
+prefix=/opt/uhd/@SERIES@
+abi=$(basename "$(ls $prefix/lib/libuhd.so.*)" | sed 's/libuhd\.so\.//')
+work=$(mktemp -d -p "${AUTOPKGTEST_TMP:-/tmp}")
+cd "$work"
+
+cat > main.cpp <<'EOF'
+#include <uhd/utils/paths.hpp>
+#include <uhd/version.hpp>
+#include <iostream>
+int main()
+{
+    std::cout << UHD_VERSION_ABI_STRING << " " << uhd::get_abi_string() << " "
+              << uhd::get_pkg_path() << std::endl;
+}
+EOF
+cat > CMakeLists.txt <<'EOF'
+cmake_minimum_required(VERSION 3.16)
+project(consumer CXX)
+find_package(UHD ${WANT} REQUIRED CONFIG ${FIND_OPTIONS})
+file(WRITE ${CMAKE_BINARY_DIR}/found "${UHD_LIBRARIES} ${UHD_INCLUDE_DIRS}\n")
+add_executable(with_target main.cpp)
+target_link_libraries(with_target UHD::uhd)
+add_executable(with_variables main.cpp)
+target_include_directories(with_variables PRIVATE ${UHD_INCLUDE_DIRS})
+target_link_libraries(with_variables ${UHD_LIBRARIES} Boost::filesystem)
+EOF
+
+check_app() {
+    [ "$("$1")" = "$abi $abi $prefix" ] || {
+        echo "$1 is wrong: $("$1")"
+        exit 1
+    }
+}
+n=0
+check_cmake() {
+    n=$((n + 1))
+    echo "CMake: $*"
+    cmake -S . -B "build$n" "$@" > "log$n" 2>&1 || { cat "log$n"; exit 1; }
+    cmake --build "build$n" > "log$n" 2>&1 || { cat "log$n"; exit 1; }
+    check_app "build$n/with_target"
+    check_app "build$n/with_variables"
+}
+version=$(sed -n 's/^set(PACKAGE_VERSION "\([0-9.]*\).*/\1/p' \
+    $prefix/lib/cmake/uhd/UHDConfigVersion.cmake | head -n 1)
+check_cmake -DCMAKE_PREFIX_PATH=$prefix
+check_cmake -DUHD_ROOT=$prefix
+check_cmake -DUHD_DIR=$prefix/lib/cmake/uhd
+check_cmake -DCMAKE_PREFIX_PATH=$prefix "-DWANT=$version;EXACT"
+check_cmake -DCMAKE_PREFIX_PATH=$prefix "-DWANT=$version...<$version.1"
+(PATH=$prefix/bin:$PATH && export PATH && check_cmake -DWANT=@SERIES@)
+
+echo "CMake: a range that excludes this version is rejected"
+# Look only in UHD_DIR, because the UHD of the distribution may be in the range
+if cmake -S . -B range -DUHD_DIR=$prefix/lib/cmake/uhd "-DWANT=1.0...<@SERIES@" \
+    -DFIND_OPTIONS=NO_DEFAULT_PATH > range.log 2>&1; then
+    echo "The range was accepted"
+    exit 1
+fi
+grep -F "$prefix/lib/cmake/uhd/UHDConfig.cmake, version: $version" range.log || { cat range.log; exit 1; }
+
+echo "CMake: switch versions in an existing build directory"
+other=$work/other
+mkdir -p "$other/lib"
+cp -a $prefix/include "$other/"
+cp -a $prefix/lib/cmake $prefix/lib/libuhd.so* "$other/lib/"
+for directory in $prefix "$other" $prefix; do
+    cmake -S . -B switch "-DUHD_DIR=$directory/lib/cmake/uhd" > switch.log 2>&1 || { cat switch.log; exit 1; }
+    read -r library include < switch/found
+    echo "$library $include"
+    [ "$(readlink -f "$library")" = "$(readlink -f "$directory/lib/libuhd.so")" ]
+    [ "$(readlink -f "$include")" = "$(readlink -f "$directory/include")" ]
+done
+
+echo "CMake: a static library of another installation is not used"
+mkdir -p static/lib
+ar rc static/lib/libuhd.a
+if cmake -S . -B static-build -DUHD_USE_STATIC_LIBS=ON -DUHD_DIR=$prefix/lib/cmake/uhd \
+    "-DCMAKE_PREFIX_PATH=$work/static" > static.log 2>&1; then
+    cat static-build/found
+    exit 1
+fi
+grep UHD_USE_STATIC_LIBS static.log || { cat static.log; exit 1; }
+
+echo "CMake: a failed lookup does not affect the next one"
+mkdir retry
+cat > retry/CMakeLists.txt <<'EOF'
+cmake_minimum_required(VERSION 3.16)
+project(retry CXX)
+set(UHD_USE_STATIC_LIBS ON)
+set(UHD_DIR ${FIRST} CACHE PATH "" FORCE)
+find_package(UHD QUIET CONFIG)
+if(UHD_FOUND OR TARGET UHD::uhd)
+    message(FATAL_ERROR "The first lookup found UHD or created its target")
+endif()
+set(UHD_USE_STATIC_LIBS OFF)
+set(UHD_DIR ${SECOND} CACHE PATH "" FORCE)
+find_package(UHD REQUIRED CONFIG)
+get_target_property(target UHD::uhd LOCATION)
+file(WRITE ${CMAKE_BINARY_DIR}/found "${target} ${UHD_LIBRARIES} ${UHD_INCLUDE_DIRS}\n")
+EOF
+cmake -S retry -B retry-build -DFIRST=$prefix/lib/cmake/uhd "-DSECOND=$other/lib/cmake/uhd" \
+    > retry.log 2>&1 || { cat retry.log; exit 1; }
+read -r target library include < retry-build/found
+echo "$target $library $include"
+[ "$(readlink -f "$target")" = "$(readlink -f "$other/lib/libuhd.so")" ]
+[ "$(readlink -f "$library")" = "$(readlink -f "$other/lib/libuhd.so")" ]
+[ "$(readlink -f "$include")" = "$(readlink -f "$other/include")" ]
+
+echo "pkg-config"
+. $prefix/env.sh
+[ "$(pkg-config --variable=prefix uhd)" = "$prefix" ]
+g++ -o with_pkg_config main.cpp $(pkg-config --cflags --libs uhd) -lboost_filesystem
+check_app ./with_pkg_config

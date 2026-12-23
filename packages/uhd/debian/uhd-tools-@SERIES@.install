@@ -1,0 +1,5 @@
+opt/uhd/@SERIES@/bin
+opt/uhd/@SERIES@/lib/uhd/examples
+opt/uhd/@SERIES@/lib/uhd/utils
+opt/uhd/@SERIES@/share/man
+opt/uhd/@SERIES@/share/uhd/rfnoc-newmod

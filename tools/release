@@ -1,0 +1,85 @@
+#!/usr/bin/python3
+"""Prepare a GitHub release. Used by .github/workflows/release.yml.
+
+Usage: release check SOURCE/VERSION
+           Check that this is the version in the changelog of the source package.
+           Print what to build, as outputs for GitHub Actions.
+       release collect SOURCE ARTIFACTS DIRECTORY
+           Move the files of one source package from ARTIFACTS to DIRECTORY.
+           ARTIFACTS has the directories uhd-SERIES-SUITE-ARCHITECTURE and
+           uhd-SERIES-SUITE-source. The files get the suite in front of their
+           name, because some have the same name in all suites. The files of the
+           source package keep their names, which are also in the .dsc, so they
+           go into one tar archive for each suite.
+"""
+
+import json
+import pathlib
+import re
+import subprocess
+import sys
+import tarfile
+
+PACKAGES = pathlib.Path(__file__).resolve().parent.parent / "packages"
+
+
+def check(tag):
+    source, _, version = tag.partition("/")
+    for changelog in (*PACKAGES.glob("*/debian/changelog"), *PACKAGES.glob("*/series/*/debian/changelog")):
+        name, current, suite = re.match(r"(\S+) \((\S+)\) ([^;]+);", changelog.read_text()).groups()
+        if name == source:
+            break
+    else:
+        sys.exit(f"There is no source package {source}")
+    if version != current:
+        sys.exit(f"The changelog of {source} has version {current}, not {version}")
+    if suite == "UNRELEASED":
+        sys.exit(f"The changelog says that {source} {version} is unreleased")
+    if changelog.parents[2].name == "series":
+        package, series = changelog.parents[3].name, changelog.parents[1].name
+    else:
+        # The build of any version of UHD also builds uhd-defaults. Take the newest.
+        package = source
+        series = max(
+            (path.name for path in (PACKAGES / "uhd/series").iterdir()),
+            key=lambda name: [int(part) for part in name.split(".")],
+        )
+    print(f"source={source}")
+    print(f"images={json.dumps(package == 'uhd-images')}")
+    print(f"series={series}")
+
+
+def source_of(deb):
+    command = ["dpkg-deb", "--show", "--showformat=${source:Package}", deb]
+    return subprocess.run(command, check=True, capture_output=True, text=True).stdout
+
+
+def collect(source, artifacts, directory):
+    directory = pathlib.Path(directory)
+    directory.mkdir()
+    found = {}
+    for artifact in sorted(pathlib.Path(artifacts).iterdir()):
+        suite, kind = artifact.name.split("-")[-2:]
+        kinds = found.setdefault(suite, {"amd64": 0, "arm64": 0, "source": 0})
+        for dsc in artifact.glob(f"{source}_*.dsc"):
+            # The files are compressed already.
+            with tarfile.open(directory / f"{suite}_{dsc.stem}_source.tar", "x") as archive:
+                for path in sorted(artifact.glob(f"{source}_*")):
+                    archive.add(path, path.name)
+            kinds[kind] += 1
+        for path in sorted(artifact.glob("*.deb")):
+            if source_of(path) == source:
+                target = directory / f"{suite}_{path.name}"
+                if target.exists():
+                    sys.exit(f"There are two files {target.name}")
+                path.rename(target)
+                kinds[kind] += 1
+    # All packages of uhd-defaults are for all architectures, and in "amd64".
+    required = ["amd64", "source"] + ["arm64"] * (source != "uhd-defaults")
+    missing = [f"{suite} {kind}" for suite in found for kind in required if not found[suite][kind]]
+    if missing or not found:
+        sys.exit(f"No files of {source} for: {', '.join(missing) or 'any suite'}")
+
+
+if __name__ == "__main__":
+    {"check": check, "collect": collect}[sys.argv[1]](*sys.argv[2:])

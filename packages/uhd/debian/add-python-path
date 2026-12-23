@@ -1,0 +1,56 @@
+#!/usr/bin/python3
+"""Make Python scripts use the uhd module from a given directory.
+
+Usage: add-python-path MODULE_DIR SCRIPT_DIR...
+
+Inserts a sys.path entry before the first import of every script that imports
+the uhd module. Without it, the scripts would import the module of another UHD
+version, or none.
+"""
+
+import ast
+import pathlib
+import sys
+
+
+def imports_uhd(tree):
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and not node.level:
+            names = [node.module]
+        else:
+            continue
+        if any(name.split(".")[0] == "uhd" for name in names):
+            return True
+    return False
+
+
+module_dir, *script_dirs = sys.argv[1:]
+for script_dir in script_dirs:
+    for path in sorted(pathlib.Path(script_dir).rglob("*")):
+        if not path.is_file():
+            continue
+        content = path.read_bytes()
+        first_line = content.split(b"\n", 1)[0]
+        if not (first_line.startswith(b"#!") and b"python" in first_line):
+            continue
+        source = content.decode()
+        try:
+            tree = ast.parse(source)
+        except SyntaxError as error:
+            # Upstream still ships a few scripts for Python 2.
+            print(f"Skipped {path}: {error}")
+            continue
+        if not imports_uhd(tree):
+            continue
+        first_import = next(
+            node.lineno
+            for node in tree.body
+            if isinstance(node, (ast.Import, ast.ImportFrom))
+            and getattr(node, "module", None) != "__future__"
+        )
+        lines = source.splitlines(keepends=True)
+        lines.insert(first_import - 1, f"import sys\nsys.path.insert(0, {module_dir!r})\n")
+        path.write_text("".join(lines))
+        print(f"Added {module_dir} to {path}")

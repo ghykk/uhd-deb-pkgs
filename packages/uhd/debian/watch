@@ -1,0 +1,2 @@
+version=4
+https://github.com/EttusResearch/uhd/tags (?:.*?/)?v(@SERIES_RE@\.\d+\.\d+)\.tar\.gz

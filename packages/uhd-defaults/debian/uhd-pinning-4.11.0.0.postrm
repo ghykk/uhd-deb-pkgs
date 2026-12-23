@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+
+# Keep the file if the administrator replaced it
+link=/etc/apt/preferences.d/uhd-pinning
+if [ "$1" = remove ] && [ "$(readlink "$link")" = "/usr/share/uhd-pinning/$DPKG_MAINTSCRIPT_PACKAGE" ]; then
+    rm "$link"
+fi
+
+#DEBHELPER#

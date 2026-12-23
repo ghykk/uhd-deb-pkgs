@@ -1,0 +1,3 @@
+# Versions of UHD are installed side by side in /opt/uhd, by design.
+python3-uhd-@SERIES@: dir-or-file-in-opt
+python3-uhd-@SERIES@: custom-library-search-path

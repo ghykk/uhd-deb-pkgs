@@ -1,0 +1,41 @@
+#!/bin/sh
+# Check that a pinning package only touches its own link in /etc/apt/preferences.d.
+# This removes the package at the end.
+set -eu
+
+package=$(dpkg-query -W -f '${db:Status-Abbrev} ${Package}\n' 'uhd-pinning-*' | sed -n 's/^ii  *//p')
+link=/etc/apt/preferences.d/uhd-pinning
+own=/usr/share/uhd-pinning/$package
+echo "Package: $package"
+
+configure() { dpkg-reconfigure -f noninteractive "$package"; }
+postrm() { DPKG_MAINTSCRIPT_PACKAGE=$package "/var/lib/dpkg/info/$package.postrm" remove; }
+
+echo "The package creates the link"
+[ "$(readlink $link)" = "$own" ]
+apt-cache policy > /dev/null
+
+echo "A file of the administrator is kept"
+unlink $link
+echo "# Local preferences" > $link
+configure
+[ ! -L $link ]
+grep -q "Local preferences" $link
+postrm
+grep -q "Local preferences" $link
+
+echo "A link of the administrator is kept"
+unlink $link
+ln -s /etc/hostname $link
+configure
+[ "$(readlink $link)" = /etc/hostname ]
+postrm
+[ "$(readlink $link)" = /etc/hostname ]
+
+echo "Removing the package removes its own link"
+unlink $link
+configure
+[ "$(readlink $link)" = "$own" ]
+dpkg --remove "$package"
+[ ! -e $link ]
+[ ! -L $link ]

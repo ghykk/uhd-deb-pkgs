@@ -1,0 +1,15 @@
+#!/bin/sh
+set -e
+
+# A link instead of a conffile, so that the pin ends when the package is removed
+link=/etc/apt/preferences.d/uhd-pinning
+if [ "$1" = configure ]; then
+    if [ ! -e "$link" ] && [ ! -L "$link" ]; then
+        ln -s "/usr/share/uhd-pinning/$DPKG_MAINTSCRIPT_PACKAGE" "$link"
+    elif [ "$(readlink "$link")" != "/usr/share/uhd-pinning/$DPKG_MAINTSCRIPT_PACKAGE" ]; then
+        echo "$DPKG_MAINTSCRIPT_PACKAGE: $link is not from this package, so it is kept." >&2
+        echo "UHD is not pinned. To pin it, remove that file and reinstall this package." >&2
+    fi
+fi
+
+#DEBHELPER#

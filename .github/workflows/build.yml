@@ -1,0 +1,182 @@
+name: Build packages
+
+on:
+  pull_request:
+    paths-ignore: ["**.md", packages/uhd-images/**]
+  push:
+    branches: [master]
+    paths-ignore: ["**.md", packages/uhd-images/**]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      series:
+        description: The versions of UHD to build, as a JSON list. The default is all
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tools:
+    name: Test tools
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 tools/test_tools.py --verbose
+
+  uhd:
+    name: uhd ${{ matrix.series }} (${{ matrix.dist }}, ${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        series: ${{ fromJSON(inputs.series || '["4.11"]') }}
+        dist: [trixie, forky]
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    container: debian:${{ matrix.dist }}
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      CCACHE_DIR: /var/cache/ccache
+      CCACHE_MAXSIZE: 1G
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install build tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends autopkgtest build-essential \
+            ca-certificates ccache curl debhelper devscripts equivs lintian
+      - name: Install build dependencies
+        run: |
+          for package in uhd/${{ matrix.series }} uhd-defaults; do
+            mk-build-deps --install --remove --tool "apt-get -y --no-install-recommends" \
+              "$(tools/build-package $package --prepare)/debian/control"
+          done
+      - uses: actions/cache@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-${{ matrix.series }}-${{ matrix.dist }}-${{ matrix.arch }}-${{ github.run_id }}
+          restore-keys: ccache-${{ matrix.series }}-${{ matrix.dist }}-${{ matrix.arch }}-
+      - name: Build
+        # Packages with "Architecture: all" are the same on all architectures.
+        # uhd-defaults is still built everywhere, because the tests need it. The
+        # source packages are the same too, so only amd64 builds them ("full").
+        run: |
+          tools/build-package uhd/${{ matrix.series }} --build=${{ matrix.arch == 'amd64' && 'full' || 'any' }}
+          tools/build-package uhd-defaults --build=${{ matrix.arch == 'amd64' && 'full' || 'binary' }}
+          ccache --show-stats
+      - name: Lintian
+        run: lintian --allow-root --fail-on error build/*.changes
+      - name: Collect packages
+        run: |
+          mkdir artifacts
+          mv build/*.deb artifacts/
+          if [ ${{ matrix.arch }} != amd64 ]; then rm artifacts/*_all.deb; fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: uhd-${{ matrix.series }}-${{ matrix.dist }}-${{ matrix.arch }}
+          path: artifacts/
+          retention-days: 7
+      - if: matrix.arch == 'amd64'
+        uses: actions/upload-artifact@v7
+        with:
+          name: uhd-${{ matrix.series }}-${{ matrix.dist }}-source
+          path: |
+            build/*.dsc
+            build/*.tar.*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  test:
+    # On new machines, so that the build dependencies cannot hide that a package
+    # lacks a dependency.
+    name: Test uhd ${{ matrix.series }} (${{ matrix.dist }}, ${{ matrix.arch }})
+    needs: uhd
+    strategy:
+      fail-fast: false
+      matrix:
+        series: ${{ fromJSON(inputs.series || '["4.11"]') }}
+        dist: [trixie, forky]
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    container: debian:${{ matrix.dist }}
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: uhd-${{ matrix.series }}-${{ matrix.dist }}-${{ matrix.arch }}
+          path: artifacts/
+      # The packages with "Architecture: all" are only in the amd64 artifact.
+      - if: matrix.arch != 'amd64'
+        uses: actions/download-artifact@v8
+        with:
+          name: uhd-${{ matrix.series }}-${{ matrix.dist }}-amd64
+          path: artifacts/
+      - name: Install test tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends autopkgtest ca-certificates curl dpkg-dev
+      - name: Test installed packages
+        run: |
+          source=$(tools/build-package uhd/${{ matrix.series }} --prepare)
+          autopkgtest $(ls artifacts/*_all.deb artifacts/*_${{ matrix.arch }}.deb | grep -v dbgsym) "$source/" -- null
+
+  system:
+    # Directly on the virtual machine, because this needs systemd and changes
+    # kernel settings.
+    name: Test uhd-common and uhd-pinning
+    needs: uhd
+    if: contains(inputs.series || '["4.11"]', '"4.11"')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: uhd-4.11-trixie-amd64
+          path: artifacts/
+      - name: Remove the network buffer limits of the runner image
+        # uhd-common keeps such local values, and the test expects that there are none.
+        run: |
+          files=$(grep -lsE '^\s*net\.core\.[rw]mem_max' /etc/sysctl.conf /etc/sysctl.d/* \
+            /run/sysctl.d/* /usr/local/lib/sysctl.d/* /usr/lib/sysctl.d/* || true)
+          for file in $files; do
+            grep -H mem_max "$file" || true
+            sudo sed -i --follow-symlinks -E '/^\s*net\.core\.[rw]mem_max/d' "$file"
+          done
+      - run: sudo dpkg -i artifacts/uhd-common_*.deb
+      - run: sudo packages/uhd-defaults/debian/tests/sysctl
+      - name: Test the pinning packages
+        run: |
+          for package in artifacts/uhd-pinning-*.deb; do
+            sudo dpkg -i "$package"
+            sudo packages/uhd-defaults/debian/tests/pinning
+          done
+
+  release-files:
+    # Only a check. release.yml does the same when it publishes a version.
+    name: Collect release files
+    needs: uhd
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts/
+      - run: |
+          for source in $(ls artifacts | sed 's/-[^-]*-[^-]*$//' | sort -u); do
+            tools/release collect "$source" artifacts "release-$source"
+            ls -l "release-$source"
+            for archive in "release-$source"/*_source.tar; do
+              directory=$(mktemp -d)
+              tar -xf "$archive" -C "$directory"
+              dpkg-source -x "$directory"/*.dsc "$directory/source"
+            done
+          done

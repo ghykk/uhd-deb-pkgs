@@ -1,0 +1,7 @@
+Tests: sysctl
+Depends: uhd-common
+Restrictions: allow-stderr, breaks-testbed, isolation-machine, needs-root
+
+Tests: pinning
+Depends: uhd-pinning-4.11
+Restrictions: allow-stderr, breaks-testbed, needs-root

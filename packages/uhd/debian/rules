@@ -1,0 +1,59 @@
+#!/usr/bin/make -f
+
+include /usr/share/dpkg/default.mk
+
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+# UHD derives version information from any Git repository that it finds,
+# including the one that contains this packaging.
+export GIT_DIR = /nonexistent
+
+UHD_SERIES = @SERIES@
+UHD_PATCH = $(lastword $(subst ., ,$(DEB_VERSION_UPSTREAM)))
+PREFIX = /opt/uhd/$(UHD_SERIES)
+PYDIR = lib/python3/dist-packages
+# Not the first one in PATH, because the packages use this one
+PYTHON = /usr/bin/python3
+
+%:
+	dh $@ --sourcedirectory=host --builddirectory=build
+
+override_dh_auto_configure:
+	dh_auto_configure -- \
+		-DCMAKE_INSTALL_PREFIX=$(PREFIX) \
+		-DCMAKE_INSTALL_LIBDIR=lib \
+		-DCMAKE_INSTALL_RPATH=$(PREFIX)/lib \
+		-DUHD_PYTHON_DIR=$(PYDIR) \
+		-DUHD_VERSION=$(DEB_VERSION) \
+		-DUHD_VERSION_PATCH_OVERRIDE=$(UHD_PATCH) \
+		-DPYTHON_EXECUTABLE=$(PYTHON) \
+		-DENABLE_PYTHON_API=ON \
+		-DENABLE_RFNOC_DEV=ON \
+		-DENABLE_MAN_PAGES=ON \
+		-DENABLE_MANUAL=OFF \
+		-DENABLE_DOXYGEN=OFF \
+		-DENABLE_DPDK=OFF \
+		-DENABLE_SIM=OFF
+
+execute_after_dh_auto_install:
+	# The udev rules are in uhd-common.
+	rm -f debian/tmp$(PREFIX)/lib/uhd/utils/uhd-usrp.rules
+	# The dynamic linker does not search /opt, so programs need a RUNPATH. CMake
+	# adds it by itself, but pkg-config only knows what is in this file.
+	sed -i 's|^Libs:.*|& -Wl,-rpath,$${libdir}|' debian/tmp$(PREFIX)/lib/pkgconfig/uhd.pc
+	# The Python module only works with the Python version of the distribution.
+	grep -rlIE '^#! ?/usr/bin/env python3$$' debian/tmp$(PREFIX)/bin debian/tmp$(PREFIX)/lib \
+		| xargs -d '\n' sed -i '1s|^#!.*|#!$(PYTHON)|'
+	# Let the tools find the Python module that belongs to them.
+	$(PYTHON) debian/add-python-path $(PREFIX)/$(PYDIR) \
+		debian/tmp$(PREFIX)/bin \
+		debian/tmp$(PREFIX)/lib/uhd/examples \
+		debian/tmp$(PREFIX)/lib/uhd/utils
+	# Left behind by the unit tests
+	find debian/tmp -name __pycache__ -prune -exec rm -r {} +
+
+# dh_python3 does not look below /opt, so declare the Python version here. The
+# module only works with the version that it was built for.
+execute_before_dh_gencontrol:
+	dh_numpy3 -ppython3-uhd-@SERIES@
+	$(PYTHON) -c 'import sys; v = sys.version_info; print("uhd:Python=python3 (>= %d.%d~), python3 (<< %d.%d)" % (v[0], v[1], v[0], v[1] + 1))' \
+		>> debian/python3-uhd-@SERIES@.substvars

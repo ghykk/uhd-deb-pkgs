@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+
+# Also triggered when the Debian package uhd-host installs its own, lower values.
+# This applies the sysctl.d files in the same order as at boot, but only for these
+# two keys. Values that the administrator set in /etc/sysctl.d are kept.
+if { [ "$1" = configure ] || [ "$1" = triggered ]; } && [ -d /run/systemd/system ]; then
+    /usr/lib/systemd/systemd-sysctl \
+        --prefix=/net/core/rmem_max --prefix=/net/core/wmem_max || true
+fi
+
+#DEBHELPER#

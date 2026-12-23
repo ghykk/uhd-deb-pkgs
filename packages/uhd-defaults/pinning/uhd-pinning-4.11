@@ -1,0 +1,4 @@
+Explanation: installed by the package uhd-pinning-4.11
+Package: uhd-toolkit
+Pin: version 4.11.*
+Pin-Priority: 1000

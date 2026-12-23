@@ -1,0 +1,33 @@
+name: Build image packages
+
+# Separate from the other packages, because this downloads 2.5 GB.
+on:
+  pull_request:
+    paths: [packages/uhd-images/**, tools/**, .github/workflows/images.yml, .github/actions/**]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  images:
+    name: uhd-images ${{ matrix.series }}
+    strategy:
+      fail-fast: false
+      matrix:
+        series: ["4.11"]
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/build-images
+        with:
+          series: ${{ matrix.series }}
+      # The packages with Mender images are too large to keep as artifacts.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: uhd-images-${{ matrix.series }}
+          path: build/uhd-images-${{ matrix.series }}_*.deb
+          retention-days: 3

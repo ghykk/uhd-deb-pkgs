@@ -1,0 +1,11 @@
+uhd-defaults (4.11.0.0+1) unstable; urgency=medium
+
+  * Move to https://github.com/ghykk/uhd-deb-pkgs.
+
+ -- UHD packaging <179685410+ghykk@users.noreply.github.com>  Wed, 23 Dec 2026 12:37:00 +0000
+
+uhd-defaults (4.11.0.0) unstable; urgency=medium
+
+  * Initial release. uhd-toolkit installs UHD 4.11.
+
+ -- UHD packaging <179685410+ghykk@users.noreply.github.com>  Tue, 22 Dec 2026 18:00:00 +0000

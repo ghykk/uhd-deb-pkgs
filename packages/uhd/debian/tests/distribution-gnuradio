@@ -1,0 +1,27 @@
+#!/bin/sh
+# Check that packages of the distribution that depend on UHD keep using the UHD
+# of the distribution while this version is installed too.
+set -eu
+
+library=$(ls /usr/lib/*/libgnuradio-uhd.so.* | head -n 1)
+ldd "$library" | tee "$AUTOPKGTEST_TMP/ldd"
+grep -q 'libuhd\.so.* => \(/usr\)\?/lib/' "$AUTOPKGTEST_TMP/ldd"
+if grep /opt/uhd "$AUTOPKGTEST_TMP/ldd"; then
+    exit 1
+fi
+/usr/bin/python3 - <<'EOF'
+from gnuradio import uhd  # noqa: F401
+
+libraries = {line.split()[-1] for line in open("/proc/self/maps") if "libuhd.so" in line}
+print(libraries)
+assert libraries and not any(path.startswith("/opt") for path in libraries)
+EOF
+
+echo "No system-wide library path to /opt/uhd"
+if grep -rs /opt/uhd /etc/ld.so.conf /etc/ld.so.conf.d; then
+    exit 1
+fi
+/sbin/ldconfig -p > "$AUTOPKGTEST_TMP/ldconfig"
+if grep /opt/uhd "$AUTOPKGTEST_TMP/ldconfig"; then
+    exit 1
+fi

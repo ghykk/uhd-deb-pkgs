@@ -1,0 +1,58 @@
+#!/bin/sh
+# Use the tools with only uhd-tools-@SERIES@ installed. This is the first test, so
+# that it runs before the dependencies of the other tests are installed.
+set -eu
+
+prefix=/opt/uhd/@SERIES@
+work=$(mktemp -d -p "${AUTOPKGTEST_TMP:-/tmp}")
+cd "$work"
+
+echo "usrpctl probe runs the uhd_usrp_probe of this version"
+mkdir path
+cat > path/uhd_usrp_probe <<'EOF'
+#!/bin/sh
+echo "This is the wrong uhd_usrp_probe"
+EOF
+chmod +x path/uhd_usrp_probe
+cat > probe.py <<EOF
+# Run usrpctl as if it had found a device
+import runpy
+import sys
+
+sys.path.insert(0, "$prefix/lib/python3/dist-packages")
+import uhd
+
+
+class Device:
+    def to_string(self):
+        return "serial=none"
+
+
+uhd.find = lambda args: [Device()]
+sys.argv = ["$prefix/bin/usrpctl", "probe"]
+runpy.run_path(sys.argv[0], run_name="__main__")
+EOF
+# The device does not exist, so uhd_usrp_probe fails.
+PATH=$work/path:$PATH /usr/bin/python3 probe.py > probe.log 2>&1 || true
+if ! grep "No devices found for" probe.log || grep "wrong uhd_usrp_probe" probe.log; then
+    cat probe.log
+    exit 1
+fi
+
+echo "Another Python version in PATH is not used"
+cat > path/python3 <<'EOF'
+#!/bin/sh
+echo "This is the wrong python3"
+exit 1
+EOF
+chmod +x path/python3
+# This needs the compiled part of the Python module.
+PATH=$work/path:$PATH $prefix/bin/usrpctl find > find.log 2>&1 || true
+grep "No USRP found" find.log || { cat find.log; exit 1; }
+if grep -rIE '^#!.*env python' $prefix/bin $prefix/lib; then
+    exit 1
+fi
+
+echo "rfnoc_modtool create"
+$prefix/bin/rfnoc_modtool create example
+[ -f rfnoc-example/CMakeLists.txt ]

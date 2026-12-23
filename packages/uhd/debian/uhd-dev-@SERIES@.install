@@ -1,0 +1,4 @@
+opt/uhd/@SERIES@/include
+opt/uhd/@SERIES@/lib/cmake
+opt/uhd/@SERIES@/lib/libuhd.so
+opt/uhd/@SERIES@/lib/pkgconfig

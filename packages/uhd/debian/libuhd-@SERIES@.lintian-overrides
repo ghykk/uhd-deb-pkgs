@@ -1,0 +1,4 @@
+# Versions of UHD are installed side by side in /opt/uhd, by design.
+libuhd-@SERIES@: dir-or-file-in-opt
+# The library is private to /opt/uhd/@SERIES@.
+libuhd-@SERIES@: custom-library-search-path

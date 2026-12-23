@@ -1,0 +1,143 @@
+#!/usr/bin/python3
+"""Create or use the lock file of a uhd-images series.
+
+Usage: images-orig LOCKFILE DIRECTORY [ORIG_TARBALL]
+           Download the archives in LOCKFILE, check them, and create the source
+           directory. Also create the source tarball, if given. Archives are
+           cached in build/images, and the directory has hard links to them.
+       images-orig --update LOCKFILE MANIFEST
+           Create or update LOCKFILE from the images/manifest.txt of a UHD release.
+           This also downloads the archives without a checksum in the manifest. It
+           records the checksum that they have now, or compares it with the one
+           that is in LOCKFILE already.
+"""
+
+import gzip
+import hashlib
+import http.client
+import pathlib
+import re
+import shutil
+import sys
+import tarfile
+import time
+import urllib.error
+import urllib.request
+
+BASE_URL = "https://files.ettus.com/binaries/cache/"
+CACHE = pathlib.Path(__file__).resolve().parent.parent / "build" / "images"
+# Same as _DEFAULT_TARGET_REGEX in uhd_images_downloader. This includes a Windows
+# driver. Without it, the downloader would not consider the images up to date.
+DEFAULT_TARGETS = re.compile(r"_(fpga|fw|windrv)_default$")
+CPLD_TARGETS = re.compile(r"_cpld_default$")
+MENDER_TARGETS = re.compile(r"^([a-z0-9]+)_.*mender_default$")
+
+
+def download(url, path, attempts=5):
+    """Download a file, and try again after network and server errors."""
+    request = urllib.request.Request(url, headers={"User-Agent": "UHD Images Downloader"})
+    for attempt in range(1, attempts + 1):
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response, path.open("wb") as out:
+                shutil.copyfileobj(response, out)
+                size = response.headers["Content-Length"]
+                if size and out.tell() != int(size):
+                    raise ConnectionError(f"Got {out.tell()} of {size} bytes")
+            return
+        except (OSError, http.client.HTTPException) as error:
+            # Errors such as 404 are permanent.
+            permanent = isinstance(error, urllib.error.HTTPError) and error.code < 500
+            if permanent or attempt == attempts:
+                raise
+            delay = 5 * 2**attempt
+            print(f"{error}, trying again in {delay} seconds", flush=True)
+            time.sleep(delay)
+
+
+def checksum(path):
+    with path.open("rb") as archive:
+        return hashlib.file_digest(archive, "sha256").hexdigest()
+
+
+def fetch(url, sha256=None):
+    """Return the path and checksum of a downloaded archive."""
+    path = CACHE / url
+    if path.exists():
+        actual = checksum(path)
+        if sha256 in (None, actual):
+            return path, actual
+    print(f"Downloading {url}", flush=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_suffix(".part")
+    download(BASE_URL + url, partial)
+    actual = checksum(partial)
+    if sha256 not in (None, actual):
+        sys.exit(f"Wrong checksum for {url}: {actual}, expected {sha256}")
+    partial.replace(path)
+    return path, actual
+
+
+def read(path):
+    for line in pathlib.Path(path).read_text().splitlines():
+        if line.strip() and not line.startswith("#"):
+            yield line.split()
+
+
+def update(lock, manifest):
+    # packages/uhd-images/series/4.11/images.lock
+    lock = pathlib.Path(lock).resolve()
+    series = lock.parent.name
+    known = {url: sha256 for _, _, _, url, sha256 in read(lock)} if lock.exists() else {}
+    lines = ["# package target hash url sha256", "# Created by tools/images-orig --update"]
+    for target, repo_hash, url, sha256 in read(manifest):
+        if DEFAULT_TARGETS.search(target):
+            name = f"uhd-images-{series}"
+        elif CPLD_TARGETS.search(target):
+            name = f"uhd-images-cpld-{series}"
+        elif match := MENDER_TARGETS.search(target):
+            # One package for each family of devices, because these are large.
+            name = f"uhd-images-mender-{match[1]}-{series}"
+        else:
+            continue
+        if sha256 == "0":
+            if url not in known:
+                # Nothing to compare a cached file with, so download it again.
+                (CACHE / url).unlink(missing_ok=True)
+            _, sha256 = fetch(url, known.get(url))
+        lines.append(f"{name} {target} {repo_hash} {url} {sha256}")
+    lock.write_text("\n".join(lines) + "\n")
+
+
+def create(lock, directory, orig=None):
+    directory = pathlib.Path(directory)
+    directory.mkdir(parents=True)
+    shutil.copy(lock, directory / "images.lock")
+    for _, _, _, url, sha256 in read(lock):
+        path, _ = fetch(url, sha256)
+        link = directory / path.name
+        if not link.exists():
+            link.hardlink_to(path)
+    if orig is None:
+        return
+
+    def reset(info):
+        info.uid = info.gid = info.mtime = 0
+        info.uname = info.gname = "root"
+        info.mode = 0o755 if info.isdir() else 0o644
+        return info
+
+    # Without the time and file name in the header, the result is reproducible. The
+    # archives in it are compressed already.
+    with (
+        open(orig, "wb") as out,
+        gzip.GzipFile(filename="", mode="wb", compresslevel=1, fileobj=out, mtime=0) as compressed,
+        tarfile.open(fileobj=compressed, mode="w") as tar,
+    ):
+        tar.add(directory, "images", filter=reset)
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "--update":
+        update(*sys.argv[2:])
+    else:
+        create(*sys.argv[1:])

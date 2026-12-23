@@ -1,0 +1,55 @@
+#!/bin/sh
+# Check that UHD @SERIES@ works while the UHD of the distribution is installed too.
+set -eu
+
+prefix=/opt/uhd/@SERIES@
+abi=$(basename "$(ls $prefix/lib/libuhd.so.*)" | sed 's/libuhd\.so\.//')
+distro_abi=$(basename "$(readlink -f "$(gcc -print-file-name=libuhd.so)")" | sed 's/libuhd\.so\.//')
+[ "$abi" != "$distro_abi" ]
+here=$(cd "$(dirname "$0")" && pwd)
+work=${AUTOPKGTEST_TMP:-$(mktemp -d)}
+cd "$work"
+echo "UHD in $prefix: $abi, UHD of the distribution: $distro_abi"
+
+AUTOPKGTEST_TMP=$work "$here/tools"
+AUTOPKGTEST_TMP=$work "$here/development"
+
+version=$(sed -n 's/^set(PACKAGE_VERSION "\([0-9.]*\).*/\1/p' \
+    $prefix/lib/cmake/uhd/UHDConfigVersion.cmake | head -n 1)
+
+echo "Tools"
+$prefix/bin/uhd_config_info --print-all
+$prefix/bin/uhd_config_info --version | grep -F "UHD $version"
+$prefix/bin/rfnoc_image_builder --help > /dev/null
+$prefix/bin/rfnoc_modtool --help > /dev/null
+$prefix/bin/usrpctl --help > /dev/null
+$prefix/bin/uhd_find_devices || true
+$prefix/bin/uhd_images_downloader --list-targets > /dev/null
+
+echo "Environment variables"
+mkdir generic versioned
+images_dir() { $prefix/bin/uhd_config_info --images-dir | sed 's/.*: *//'; }
+[ "$(UHD_IMAGES_DIR=$work/generic images_dir)" = "$work/generic" ]
+[ "$(UHD_IMAGES_DIR=$work/generic UHD_IMAGES_DIR_@SERIES_US@=$work/versioned images_dir)" = "$work/versioned" ]
+[ "$(UHD_IMAGES_DIR=$work/generic UHD_IMAGES_DIR_1_0=$work/versioned images_dir)" = "$work/generic" ]
+
+echo "Python"
+loaded='import uhd; print({line.split()[-1] for line in open("/proc/self/maps") if "libuhd.so" in line})'
+[ "$(. $prefix/env.sh && /usr/bin/python3 -c "$loaded")" = "{'$(ls $prefix/lib/libuhd.so.*)'}" ]
+/usr/bin/python3 -c "$loaded" | grep "^{'/usr/lib/[^ ]*/libuhd.so.$distro_abi'}$"
+
+echo "Downloader does not overwrite packaged images"
+for package in uhd-images-@SERIES@ uhd-images-mender-x4xx-@SERIES@; do
+    # Either package can be installed without the other one.
+    mkdir $package
+    echo $package > $package/.packaged-$package
+    if $prefix/bin/uhd_images_downloader --yes -i $package -t b2xx_b205mini_fpga_default \
+        < /dev/null 2> downloader.log; then
+        exit 1
+    fi
+    grep -q "installed by the package $package\\." downloader.log
+    grep -q "Not overwriting packaged images" downloader.log
+done
+
+echo "Alternative"
+[ "$(readlink -f /opt/uhd/current)" = "$prefix" ]

@@ -1,0 +1,2 @@
+# dh_python3 does not look below /opt, so debian/rules declares the Python version.
+uhd-@SERIES@ source: python3-depends-but-no-python3-helper python3-uhd-@SERIES@

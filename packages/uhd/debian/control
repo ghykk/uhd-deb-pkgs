@@ -1,0 +1,136 @@
+Source: uhd-@SERIES@
+Section: science
+Priority: optional
+Maintainer: UHD packaging <179685410+ghykk@users.noreply.github.com>
+Build-Depends: cmake,
+               debhelper-compat (= 13),
+               libboost-chrono-dev,
+               libboost-date-time-dev,
+               libboost-dev,
+               libboost-filesystem-dev,
+               libboost-program-options-dev,
+               libboost-serialization-dev,
+               libboost-test-dev,
+               libboost-thread-dev,
+               libgrpc++-dev,
+               libncurses-dev,
+               libprotobuf-dev,
+               libusb-1.0-0-dev,
+               pkgconf,
+               protobuf-compiler,
+               protobuf-compiler-grpc,
+               pybind11-dev,
+               python3-dev,
+               python3-mako,
+               python3-numpy,
+               python3-numpy-dev,
+               python3-requests,
+               python3-ruamel.yaml,
+               python3-setuptools
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+Homepage: https://www.ettus.com
+Vcs-Git: https://github.com/ghykk/uhd-deb-pkgs.git
+Vcs-Browser: https://github.com/ghykk/uhd-deb-pkgs
+
+Package: uhd-toolkit-@SERIES@
+Architecture: any
+Section: metapackages
+Depends: libuhd-@SERIES@ (= ${binary:Version}),
+         python3-uhd-@SERIES@ (= ${binary:Version}),
+         uhd-dev-@SERIES@ (= ${binary:Version}),
+         uhd-tools-@SERIES@ (= ${binary:Version}),
+         ${misc:Depends}
+Recommends: uhd-images-@SERIES@
+Suggests:
+ uhd-images-cpld-@SERIES@,
+ uhd-images-mender-e3xx-@SERIES@,
+ uhd-images-mender-n3xx-@SERIES@,
+ uhd-images-mender-x4xx-@SERIES@,
+ uhd-rfnoc-dev-@SERIES@
+Description: USRP hardware driver @SERIES@ - everything
+ The USRP Hardware Driver (UHD) is the host software for the software defined
+ radios of Ettus Research.
+ .
+ This package depends on the library, tools, headers and Python module of
+ UHD @SERIES@. It is installed in /opt/uhd/@SERIES@ and does not conflict with other
+ versions of UHD.
+
+Package: libuhd-@SERIES@
+Architecture: any
+Section: libs
+Depends: uhd-common, ${misc:Depends}, ${shlibs:Depends}
+Description: USRP hardware driver @SERIES@ - library
+ The USRP Hardware Driver (UHD) is the host software for the software defined
+ radios of Ettus Research.
+ .
+ This package contains the shared library. It is installed in /opt/uhd/@SERIES@
+ and does not conflict with other versions of UHD. The alternative "uhd"
+ selects the version that /opt/uhd/current points to.
+
+Package: uhd-tools-@SERIES@
+Architecture: any
+Depends: libuhd-@SERIES@ (= ${binary:Version}),
+         python3:any,
+         python3-uhd-@SERIES@ (= ${binary:Version}),
+         ${misc:Depends},
+         ${shlibs:Depends}
+Recommends: uhd-images-@SERIES@
+Description: USRP hardware driver @SERIES@ - tools and examples
+ The USRP Hardware Driver (UHD) is the host software for the software defined
+ radios of Ettus Research.
+ .
+ This package contains the command line tools, such as uhd_find_devices and
+ uhd_usrp_probe, and the compiled examples, such as benchmark_rate. They are
+ installed in /opt/uhd/@SERIES@.
+
+Package: uhd-dev-@SERIES@
+Architecture: any
+Section: libdevel
+Depends: libboost-chrono-dev,
+         libboost-date-time-dev,
+         libboost-filesystem-dev,
+         libboost-program-options-dev,
+         libboost-serialization-dev,
+         libboost-test-dev,
+         libboost-thread-dev,
+         libuhd-@SERIES@ (= ${binary:Version}),
+         libusb-1.0-0-dev,
+         ${misc:Depends}
+Description: USRP hardware driver @SERIES@ - development files
+ The USRP Hardware Driver (UHD) is the host software for the software defined
+ radios of Ettus Research.
+ .
+ This package contains the headers, CMake and pkg-config files. To build with
+ this version, pass -DCMAKE_PREFIX_PATH=/opt/uhd/@SERIES@ to CMake.
+
+Package: python3-uhd-@SERIES@
+Architecture: any
+Section: python
+Depends: libuhd-@SERIES@ (= ${binary:Version}),
+         python3-grpcio,
+         python3-mako,
+         python3-requests,
+         python3-ruamel.yaml,
+         python3-setuptools,
+         ${misc:Depends},
+         ${python3:Depends},
+         ${shlibs:Depends},
+         ${uhd:Python}
+Description: USRP hardware driver @SERIES@ - Python 3 module
+ The USRP Hardware Driver (UHD) is the host software for the software defined
+ radios of Ettus Research.
+ .
+ This package contains the Python 3 module. To import it, add
+ /opt/uhd/@SERIES@/lib/python3/dist-packages to PYTHONPATH.
+
+Package: uhd-rfnoc-dev-@SERIES@
+Architecture: all
+Section: electronics
+Depends: uhd-tools-@SERIES@ (>= ${source:Version}), ${misc:Depends}
+Description: USRP hardware driver @SERIES@ - RFNoC gateware sources
+ The USRP Hardware Driver (UHD) is the host software for the software defined
+ radios of Ettus Research.
+ .
+ This package contains the HDL sources that rfnoc_image_builder needs to build
+ FPGA images. Building them also requires AMD Vivado.

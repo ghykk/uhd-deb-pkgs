@@ -1,0 +1,53 @@
+Source: uhd-defaults
+Section: science
+Priority: optional
+Maintainer: UHD packaging <179685410+ghykk@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), dh-sequence-installsysusers
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+Homepage: https://www.ettus.com
+Vcs-Git: https://github.com/ghykk/uhd-deb-pkgs.git
+Vcs-Browser: https://github.com/ghykk/uhd-deb-pkgs
+
+Package: uhd-toolkit
+Architecture: all
+Section: metapackages
+Depends: uhd-toolkit-4.11, ${misc:Depends}
+Description: USRP hardware driver - latest version
+ This package depends on the latest packaged version of the USRP Hardware
+ Driver (UHD). To stay on one version, install a versioned package such as
+ uhd-toolkit-4.11 instead, or a package such as uhd-pinning-4.11.
+
+Package: uhd-common
+Architecture: all
+Section: admin
+Depends: ${misc:Depends}
+Description: USRP hardware driver - system configuration
+ This package gives users access to USB devices of Ettus Research (udev rules),
+ creates the group "usrp", whose members can use realtime priorities, and
+ increases the maximum size of network buffers. All versions of the USRP
+ Hardware Driver (UHD) share it, so it always follows the latest one.
+
+Package: uhd-pinning-4.11
+Architecture: all
+Section: admin
+Depends: ${misc:Depends}
+Provides: uhd-pinning
+Conflicts: uhd-pinning
+Replaces: uhd-pinning
+Description: USRP hardware driver - keep uhd-toolkit at 4.11
+ While this package is installed, apt keeps uhd-toolkit at UHD 4.11. Patch
+ releases of UHD 4.11 are still installed, and other versions of UHD can be
+ installed next to it.
+
+Package: uhd-pinning-4.11.0.0
+Architecture: all
+Section: admin
+Depends: ${misc:Depends}
+Provides: uhd-pinning
+Conflicts: uhd-pinning
+Replaces: uhd-pinning
+Description: USRP hardware driver - keep UHD 4.11 at 4.11.0.0
+ While this package is installed, apt keeps uhd-toolkit and all packages of
+ UHD 4.11 at version 4.11.0.0. Other versions of UHD can be installed next to
+ it.

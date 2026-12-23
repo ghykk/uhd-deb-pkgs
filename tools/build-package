@@ -1,0 +1,88 @@
+#!/bin/sh
+# Build one source package and its binary packages into build/.
+#
+# Usage: tools/build-package PACKAGE[/SERIES] [DPKG-BUILDPACKAGE OPTION...]
+#
+# For example, "tools/build-package uhd/4.11 -b" builds the binary packages from
+# packages/uhd and packages/uhd/series/4.11. The build dependencies must be
+# installed, see README.md. On Debian stable releases, the version gets the
+# usual suffix (e.g. ~deb13u1), so that an upgrade of the system also upgrades
+# the package.
+#
+# With "--prepare" as the only option, this stops before dpkg-buildpackage and
+# prints the directory with the source package.
+set -eu
+
+top=$(cd "$(dirname "$0")/.." && pwd)
+package=${1%%/*}
+series=${1#"$package"}
+series=${series#/}
+shift
+template=$top/packages/$package
+overlay=$template/series/$series
+if [ -d "$template/series" ] && { [ -z "$series" ] || [ ! -d "$overlay" ]; }; then
+    echo "Usage: $0 $package/SERIES, with one of these: $(ls -m "$template/series")" >&2
+    exit 1
+fi
+
+if [ -n "$series" ]; then
+    source=$package-$series
+    changelog=$overlay/debian/changelog
+else
+    source=$package
+    changelog=$template/debian/changelog
+fi
+upstream=$(dpkg-parsechangelog -l "$changelog" -S Version | sed 's/-[^-]*$//')
+mkdir -p "$top/build"
+work=$top/build/$source-$upstream
+rm -rf "$work"
+
+if [ -n "$series" ]; then
+    orig=$top/build/${source}_$upstream.orig.tar.gz
+    if [ -f "$overlay/images.lock" ]; then
+        # Only source packages need the tarball, which is large.
+        case " $* " in
+            *" -b "* | *" --build=binary "* | *" --build=all "* | *" --prepare "*) orig= ;;
+        esac
+        "$top/tools/images-orig" "$overlay/images.lock" "$work" ${orig:+"$orig"} >&2
+    else
+        read -r url sha256 < "$overlay/orig"
+        if [ ! -f "$orig" ] || ! echo "$sha256  $orig" | sha256sum --check --status; then
+            curl -fsSL --retry 3 -o "$orig.part" "$url"
+            echo "$sha256  $orig.part" | sha256sum --check --quiet >&2
+            mv "$orig.part" "$orig"
+        fi
+        mkdir "$work"
+        tar -xf "$orig" -C "$work" --strip-components=1
+    fi
+
+    # Fill in the templates, then add the files of this series. These replace
+    # templates with the same name.
+    cp -a "$template/debian" "$work/debian"
+    major=${series%%.*}
+    api=${series#*.}
+    grep -rlIZ '@SERIES\|@PRIORITY@' "$work/debian" | xargs -0 sed -i \
+        -e "s/@SERIES@/$series/g" \
+        -e "s/@SERIES_US@/${major}_$api/g" \
+        -e "s/@SERIES_RE@/$major\\\\.$api/g" \
+        -e "s/@PRIORITY@/$((major * 1000 + api))/g"
+    for file in "$work"/debian/*@SERIES@*; do
+        name=$(basename "$file" | sed "s/@SERIES@/$series/")
+        mv "$file" "$work/debian/$name"
+    done
+    cp -a "$overlay/debian/." "$work/debian/"
+else
+    cp -a "$template" "$work"
+fi
+
+. /etc/os-release
+if [ "$ID" = debian ] && [ -n "${VERSION_ID:-}" ]; then
+    sed -i "1s/(\(.*\)) [^;]*;/(\1~deb${VERSION_ID}u1) $VERSION_CODENAME;/" "$work/debian/changelog"
+fi
+
+if [ "${1:-}" = --prepare ]; then
+    echo "$work"
+    exit
+fi
+cd "$work"
+dpkg-buildpackage -us -uc "$@"

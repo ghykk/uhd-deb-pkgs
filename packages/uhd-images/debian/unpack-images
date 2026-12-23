@@ -1,0 +1,54 @@
+#!/usr/bin/python3
+"""Unpack the image archives of one package.
+
+Usage: unpack-images PACKAGE DESTINATION
+
+The archives and images.lock come from tools/images-orig. For uhd-images, this
+also writes the inventory that uhd_images_downloader reads, so that it knows
+which images are up to date. The file .packaged-PACKAGE tells the downloader
+that the images belong to a package.
+"""
+
+import collections
+import json
+import pathlib
+import re
+import sys
+import zipfile
+
+package, destination = sys.argv[1], pathlib.Path(sys.argv[2])
+destination.mkdir(parents=True)
+lock = [
+    line.split()
+    for line in pathlib.Path("images.lock").read_text().splitlines()
+    if line and not line.startswith("#")
+]
+archives = {}
+versions = collections.defaultdict(set)
+for image_package, target, _, url, _ in lock:
+    if image_package == package:
+        archives[target] = zipfile.ZipFile(url.rsplit("/", 1)[-1])
+        for info in archives[target].infolist():
+            versions[info.filename].add(info.CRC)
+
+inventory = {}
+for image_package, target, repo_hash, url, _ in lock:
+    if image_package != package:
+        continue
+    files = [info for info in archives[target].infolist() if not info.is_dir()]
+    if any(len(versions[info.filename]) > 1 for info in files):
+        # Different images have the same name, e.g. usrp_e310_fs.mender for the
+        # two speed grades of the E310. Put each of them in its own directory.
+        archives[target].extractall(destination / target)
+        continue
+    archives[target].extractall(destination)
+    inventory[target] = {
+        "repo_hash": repo_hash,
+        "contents": [info.filename for info in files],
+        "filename": url.rsplit("/", 1)[-1],
+    }
+
+if re.fullmatch(r"uhd-images-[0-9.]+", package):
+    (destination / "inventory.json").write_text(json.dumps(inventory, indent=4) + "\n")
+# Each package has its own file, because they can be installed separately.
+(destination / (".packaged-" + package)).write_text(package + "\n")

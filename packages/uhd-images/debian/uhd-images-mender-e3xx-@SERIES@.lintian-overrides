@@ -1,0 +1,2 @@
+# Versions of UHD are installed side by side in /opt/uhd, by design.
+uhd-images-mender-e3xx-@SERIES@: dir-or-file-in-opt

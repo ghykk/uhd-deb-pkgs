@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = configure ]; then
+    # Newer versions have a higher priority: @PRIORITY@ is major * 1000 + API version
+    update-alternatives --install /opt/uhd/current uhd /opt/uhd/@SERIES@ @PRIORITY@
+fi
+
+#DEBHELPER#

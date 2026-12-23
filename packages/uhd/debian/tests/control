@@ -1,0 +1,15 @@
+Tests: tools
+Depends: uhd-tools-@SERIES@
+Restrictions: allow-stderr
+
+Tests: development
+Depends: uhd-dev-@SERIES@, cmake, g++, make, pkgconf
+Restrictions: allow-stderr
+
+Tests: side-by-side
+Depends: uhd-toolkit-@SERIES@, libuhd-dev, python3-uhd, uhd-host, cmake, g++, make, pkgconf
+Restrictions: allow-stderr
+
+Tests: distribution-gnuradio
+Depends: uhd-toolkit-@SERIES@, gnuradio
+Restrictions: allow-stderr
