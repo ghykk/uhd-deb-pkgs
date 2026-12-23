@@ -45,6 +45,7 @@ jobs:
       cached_series: ${{ steps.select.outputs.cached_series }}
       wheels: ${{ steps.select.outputs.wheels }}
       wheel_series: ${{ steps.select.outputs.wheel_series }}
+      newest: ${{ steps.select.outputs.newest }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -57,8 +58,10 @@ jobs:
           if [ -z "$SERIES" ] && [ "$GITHUB_EVENT_NAME" = push ]; then
             SERIES=newest
           fi
+          newest=$(ls packages/uhd/series | sort -V | tail -n 1)
+          echo "newest=$newest" | tee -a "$GITHUB_OUTPUT"
           case $SERIES in
-            newest) ls packages/uhd/series | sort -V | tail -n 1 > list ;;
+            newest) echo "$newest" > list ;;
             all) ls packages/uhd/series > list ;;
             "") tools/changed-series uhd "$BASE" > list ;;
             *) echo "$SERIES" | jq -r '.[]' > list ;;
@@ -341,13 +344,13 @@ jobs:
     # kernel settings.
     name: Test uhd-common and uhd-pinning
     needs: [series, uhd]
-    if: contains(fromJSON(needs.series.outputs.series), '4.11')
+    if: contains(fromJSON(needs.series.outputs.series), needs.series.outputs.newest)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          name: uhd-4.11-trixie-amd64
+          name: uhd-${{ needs.series.outputs.newest }}-trixie-amd64
           path: artifacts/
       - name: Remove the network buffer limits of the runner image
         # uhd-common keeps such local values, and the test expects that there are none.

@@ -173,6 +173,11 @@ For a new version of Python, add it to `wheels/python-versions`.
 
 ## Adding a version
 
+The workflow "Weekly check" opens a pull request when there is a new release of UHD,
+except for release candidates. `tools/new-version add X.Y.Z.P` makes the same changes by
+hand. Its output names what is left to do, such as patches that do not apply anymore.
+These are the changes:
+
 1. Create `packages/uhd/series/X.Y` with `orig`, `debian/changelog` and
    `debian/patches`. Start from the patches of the closest version.
 2. Put the checksum of the release tarball in `orig`.
@@ -180,8 +185,7 @@ For a new version of Python, add it to `wheels/python-versions`.
    `tools/images-orig --update packages/uhd-images/series/X.Y/images.lock MANIFEST`
    with `images/manifest.txt` of that release.
 4. For a new latest version, update `uhd-toolkit`, the changelog version and the
-   files of `uhd-common` in `packages/uhd-defaults`, add the pinning packages, and
-   change the version in the `system` job of `.github/workflows/build.yml`.
+   files of `uhd-common` in `packages/uhd-defaults`, and add the pinning packages.
 
 The pinning packages select a version of `uhd-toolkit`, so there are none for the
 versions that `uhd-toolkit` never installed. `uhd-toolkit-4.8`, for example, stays
@@ -218,6 +222,14 @@ dpkg-source -x uhd-4.11_*.dsc
 
 A published version never changes. To fix a mistake, add a changelog entry with a
 new version, and release that.
+
+The workflow "Weekly check" also installs and tests the newest published version of each
+package on the current forky, because a change in Debian, such as a new version of
+Boost, can break them. If it fails, it opens an issue, and closes it when all is well
+again. Such packages usually need a new version that is built again.
+
+GitHub disables scheduled workflows after 60 days without activity in the repository.
+"Weekly check" can be enabled again on its page under "Actions".
 
 The apt repository must keep the older versions of `uhd-toolkit`, because the
 pinning packages select one of them.

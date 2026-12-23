@@ -366,6 +366,108 @@ class ReleaseTest(TemporaryDirectoryTest):
             self.collect("uhd-4.11")
 
 
+class NewVersionTest(TemporaryDirectoryTest):
+    PATCH = "--- a/file\n+++ b/file\n@@ -1 +1 @@\n-old\n+new\n"
+
+    def setUp(self):
+        super().setUp()
+        self.new_version = load("new-version")
+        self.new_version.TOP = self.top = self.directory / "top"
+        for name in "packages", "tools", "README.md":
+            path = TOOLS.parent / name
+            (shutil.copytree if path.is_dir() else shutil.copy)(path, self.top / name)
+        self.packaged = self.new_version.packaged_versions()
+        self.newest = max(self.packaged, key=self.new_version.number)
+
+    def test_new_versions(self):
+        packaged = {"3.15": "3.15.0.0", "4.9": "4.9.0.1", "4.10": "4.10.0.0"}
+        for tags, expected in (
+            (["v3.15.0.0", "v4.9.0.0", "v4.9.0.1", "v4.10.0.0"], []),
+            (["v4.9.0.2", "v4.9.0.10", "v4.11.0.0"], ["4.9.0.10", "4.11.0.0"]),
+            (["v4.11.0.0-rc1", "v3.14.1.1", "v3.16.0.0", "other"], []),
+            (["v5.0.0.0", "v4.12.0.0"], ["4.12.0.0", "5.0.0.0"]),
+        ):
+            with self.subTest(tags):
+                self.assertEqual(self.new_version.new_versions(tags, packaged), expected)
+
+    def add(self, version, content="old\n", rule=""):
+        """Add a version whose source archive has a single patched file."""
+        source = self.directory / f"uhd-{version}"
+        udev = (self.top / "packages/uhd-defaults/debian/uhd-common.udev").read_text()
+        for path, text in {
+            "file": content,
+            "images/manifest.txt": f"x4xx_x410_fpga_default hash a/image.zip {sha256(b'image')}\n",
+            "host/utils/uhd-usrp.rules": udev + rule,
+        }.items():
+            (source / path).parent.mkdir(parents=True, exist_ok=True)
+            (source / path).write_text(text)
+        archive = self.directory / f"{version}.tar.gz"
+        with tarfile.open(archive, "w:gz") as tar:
+            tar.add(source, source.name)
+        self.new_version.ARCHIVE = self.directory.as_uri() + "/{}.tar.gz"
+        for series in (self.top / "packages/uhd/series").iterdir():
+            shutil.rmtree(series / "debian/patches")
+            (series / "debian/patches").mkdir()
+            (series / "debian/patches/series").write_text("change.patch\n")
+            (series / "debian/patches/change.patch").write_text(self.PATCH)
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.new_version.add(version)
+        release = load("release")
+        release.PACKAGES = self.top / "packages"
+        for tag in output.getvalue().split("git push origin ")[1].splitlines()[0].split():
+            with contextlib.redirect_stdout(io.StringIO()):
+                release.check(tag)
+        series = self.new_version.series_of(version)
+        subprocess.run(
+            [self.top / "tools/build-package", f"uhd/{series}", "--prepare"], check=True, capture_output=True
+        )
+        return output.getvalue()
+
+    def control(self):
+        return (self.top / "packages/uhd-defaults/debian/control").read_text()
+
+    def test_add_new_series(self):
+        major, minor = self.newest.split(".")
+        series = f"{major}.{int(minor) + 1}"
+        output = self.add(f"{series}.0.0")
+        self.assertNotIn("by hand", output)
+        self.assertIn(f"uhd-defaults/{series}.0.0", output)
+        self.assertIn(f"Depends: uhd-toolkit-{series},", self.control())
+        for name in f"uhd-pinning-{series}", f"uhd-pinning-{series}.0.0", f"uhd-pinning-{self.newest}":
+            self.assertEqual(self.control().count(f"Package: {name}\n"), 1)
+        pin = self.top / f"packages/uhd-defaults/pinning/uhd-pinning-{series}.0.0"
+        self.assertIn(f"Pin: version {series}.0.0*", pin.read_text())
+        self.assertNotIn(self.newest, pin.read_text())
+        self.assertIn(f"from 4.0 to {series},", (self.top / "README.md").read_text())
+
+    def test_add_patch_release_of_newest_series(self):
+        old = self.packaged[self.newest]
+        output = self.add(f"{self.newest}.9.9")
+        self.assertIn(f"uhd-defaults/{self.newest}.9.9", output)
+        for name in f"uhd-pinning-{self.newest}", f"uhd-pinning-{self.newest}.9.9", f"uhd-pinning-{old}":
+            self.assertEqual(self.control().count(f"Package: {name}\n"), 1)
+
+    def test_add_patch_release_of_older_series(self):
+        control = self.control()
+        output = self.add("4.9.9.9")
+        self.assertNotIn("uhd-defaults", output)
+        self.assertEqual(self.control(), control)
+        changelog = self.top / "packages/uhd/series/4.9/debian/changelog"
+        self.assertIn(f"uhd-4.9 ({self.packaged['4.9']}-", changelog.read_text())
+
+    def test_add_names_what_needs_work(self):
+        output = self.add(f"{self.newest}.9.9", "other\n", 'ATTRS{idVendor}=="1"\n')
+        self.assertIn("`change.patch` does not apply. Update it.", output)
+        self.assertIn('`ATTRS{idVendor}=="1"`', output)
+
+    def test_add_notices_a_patch_that_upstream_has(self):
+        self.assertIn("`change.patch` now. Remove", self.add("4.9.9.9", "new\n"))
+
+    def test_add_rejects_a_packaged_version(self):
+        with self.assertRaises(SystemExit):
+            self.new_version.add(self.packaged["4.9"])
+
+
 class RulesTest(TemporaryDirectoryTest):
     def test_python_dependency_does_not_depend_on_path(self):
         debian = self.directory / "debian"
