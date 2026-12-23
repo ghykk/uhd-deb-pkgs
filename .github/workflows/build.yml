@@ -42,6 +42,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       series: ${{ steps.select.outputs.series }}
+      cached_series: ${{ steps.select.outputs.cached_series }}
       wheels: ${{ steps.select.outputs.wheels }}
       wheel_series: ${{ steps.select.outputs.wheel_series }}
     steps:
@@ -63,6 +64,10 @@ jobs:
             *) echo "$SERIES" | jq -r '.[]' > list ;;
           esac
           echo "series=$(jq -cRn '[inputs]' list)" | tee -a "$GITHUB_OUTPUT"
+          # GitHub keeps 10 GB of caches for the repository, and deletes the ones that were
+          # not used for the longest time. The caches of one version take 1.4 GB. If a run
+          # with all versions saved them, it would delete its own and those of other runs.
+          echo "cached_series=$(sort -V list | tail -n 3 | jq -cRn '[inputs]')" | tee -a "$GITHUB_OUTPUT"
           # Python wheels exist since 4.8. Those before 4.10 need the same version of
           # Boost as the library, so each Debian release has its own.
           wheels=$(jq -cRn '[inputs | (split(".") | map(tonumber)) as $version
@@ -117,8 +122,7 @@ jobs:
           tools/build-package uhd/${{ matrix.series }} --build=${{ matrix.arch == 'amd64' && 'full' || 'any' }}
           tools/build-package uhd-defaults --build=${{ matrix.arch == 'amd64' && 'full' || 'binary' }}
       - &check-ccache
-        # GitHub keeps 10 GB of caches for the repository, and deletes the ones that
-        # were not used for the longest time. So do not save one that has little new.
+        # Do not save one that has little new, because the space for caches is limited.
         name: Check whether to save the ccache
         id: ccache
         run: |
@@ -127,7 +131,7 @@ jobs:
             hits = count["direct_cache_hit"] + count["preprocessed_cache_hit"]
             print "save=" (count["cache_miss"] * 5 > hits ? "true" : "false")
           }' | tee -a "$GITHUB_OUTPUT"
-      - if: steps.ccache.outputs.save == 'true'
+      - if: steps.ccache.outputs.save == 'true' && contains(fromJSON(needs.series.outputs.cached_series), matrix.series)
         uses: actions/cache/save@v6
         with:
           path: ${{ env.CCACHE_DIR }}
