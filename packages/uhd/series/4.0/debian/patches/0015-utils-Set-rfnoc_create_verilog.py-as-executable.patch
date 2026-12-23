@@ -1,0 +1,16 @@
+From 6f6cc4bfe7fbc8eda25db161a891153bac26dff4 Mon Sep 17 00:00:00 2001
+From: Wade Fife <wade.fife@ettus.com>
+Date: Thu, 8 Oct 2020 23:46:47 -0500
+Subject: [PATCH 015/145] utils: Set rfnoc_create_verilog.py as executable
+
+---
+ host/utils/rfnoc_blocktool/rfnoc_create_verilog.py | 0
+ 1 file changed, 0 insertions(+), 0 deletions(-)
+ mode change 100644 => 100755 host/utils/rfnoc_blocktool/rfnoc_create_verilog.py
+
+diff --git a/host/utils/rfnoc_blocktool/rfnoc_create_verilog.py b/host/utils/rfnoc_blocktool/rfnoc_create_verilog.py
+old mode 100644
+new mode 100755
+-- 
+2.30.2
+

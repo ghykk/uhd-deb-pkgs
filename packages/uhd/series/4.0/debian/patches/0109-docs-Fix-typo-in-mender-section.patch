@@ -1,0 +1,43 @@
+From a7f409f7704bcd0a8187d523fcec27694c3b2756 Mon Sep 17 00:00:00 2001
+From: Lane Kolbly <lane.kolbly@ni.com>
+Date: Wed, 7 Apr 2021 14:10:52 -0500
+Subject: [PATCH 109/145] docs: Fix typo in mender section
+
+---
+ host/docs/usrp_e3xx.dox | 4 ++--
+ host/docs/usrp_n3xx.dox | 4 ++--
+ 2 files changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/host/docs/usrp_e3xx.dox b/host/docs/usrp_e3xx.dox
+index 6597e7446..500977a19 100644
+--- a/host/docs/usrp_e3xx.dox
++++ b/host/docs/usrp_e3xx.dox
+@@ -656,8 +656,8 @@ following file can be queried:
+ If you are running a hosted server, the updates can be initiated from a web
+ dashboard. From there, you can start the updates without having to log into the
+ device, and can update groups of USRPs with a few clicks in a web GUI. The
+-dashboard can also be used to inspect the state of USRPs. This is simple way to
+-update groups of rack-mounted USRPs with custom file systems.
++dashboard can also be used to inspect the state of USRPs. This is a simple way
++to update groups of rack-mounted USRPs with custom file systems.
+ 
+ \subsection e3xx_rasm_salt Salt: Remote configuration management and execution
+ 
+diff --git a/host/docs/usrp_n3xx.dox b/host/docs/usrp_n3xx.dox
+index 67be84cd3..d02d83290 100644
+--- a/host/docs/usrp_n3xx.dox
++++ b/host/docs/usrp_n3xx.dox
+@@ -595,8 +595,8 @@ following file can be queried:
+ If you are running a hosted server, the updates can be initiated from a web
+ dashboard. From there, you can start the updates without having to log into the
+ device, and can update groups of USRPs with a few clicks in a web GUI. The
+-dashboard can also be used to inspect the state of USRPs. This is simple way to
+-update groups of rack-mounted USRPs with custom file systems.
++dashboard can also be used to inspect the state of USRPs. This is a simple way
++to update groups of rack-mounted USRPs with custom file systems.
+ 
+ \subsection n3xx_rasm_salt Salt: Remote configuration management and execution
+ 
+-- 
+2.30.2
+

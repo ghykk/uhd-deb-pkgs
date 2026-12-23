@@ -1,0 +1,26 @@
+From 109e65d8d9d7e85acec35586939625fa547798e2 Mon Sep 17 00:00:00 2001
+From: Martin Braun <martin.braun@ettus.com>
+Date: Mon, 19 Apr 2021 10:12:41 +0200
+Subject: [PATCH 119/145] docs: Fix missing section header in power level
+ controls page
+
+---
+ host/docs/power.dox | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/host/docs/power.dox b/host/docs/power.dox
+index 06deb9e75..03d90478b 100644
+--- a/host/docs/power.dox
++++ b/host/docs/power.dox
+@@ -2,7 +2,7 @@
+ 
+ \tableofcontents
+ 
+-\section power_overview
++\section power_overview Power Level Controls: Overview
+ 
+ Starting with UHD 4, UHD comes with reference power level APIs. These allow to
+ not just set a relative gain level, but configure a USRP to transmit a certain
+-- 
+2.30.2
+

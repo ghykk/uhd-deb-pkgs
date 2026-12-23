@@ -1,0 +1,26 @@
+From e75106ed09e27c8691c8ac4ecab38955cdf314c0 Mon Sep 17 00:00:00 2001
+From: Michael Dickens <michael.dickens@ettus.com>
+Date: Wed, 12 May 2021 13:05:39 -0400
+Subject: [PATCH 135/145] MPM for N32x: Add 'XQ' image as valid when using sfp0
+ as time_source
+
+---
+ mpm/python/usrp_mpm/periph_manager/n3xx.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/mpm/python/usrp_mpm/periph_manager/n3xx.py b/mpm/python/usrp_mpm/periph_manager/n3xx.py
+index 9bb1f00df..52e5c83a0 100644
+--- a/mpm/python/usrp_mpm/periph_manager/n3xx.py
++++ b/mpm/python/usrp_mpm/periph_manager/n3xx.py
+@@ -662,7 +662,7 @@ class n3xx(ZynqComponents, PeriphManagerBase):
+                     time_source)
+                 self.log.error(error_msg)
+                 raise RuntimeError(error_msg)
+-            sfp_time_source_images = ('WX',)
++            sfp_time_source_images = ('WX', 'XQ')
+             if self.updateable_components['fpga']['type'] not in sfp_time_source_images:
+                 self.log.error("{} time source requires FPGA types {}" \
+                                .format(time_source, sfp_time_source_images))
+-- 
+2.30.2
+

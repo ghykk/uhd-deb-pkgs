@@ -1,0 +1,26 @@
+From 09c09800724c4bbf11e052b33654a4113648ed18 Mon Sep 17 00:00:00 2001
+From: Martin Braun <martin.braun@ettus.com>
+Date: Fri, 8 Jan 2021 13:37:50 +0100
+Subject: [PATCH 085/145] rh: cpld control: Comment out gain table address
+
+This fixes a clang warning.
+---
+ host/lib/usrp/dboard/rhodium/rhodium_cpld_ctrl.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/host/lib/usrp/dboard/rhodium/rhodium_cpld_ctrl.cpp b/host/lib/usrp/dboard/rhodium/rhodium_cpld_ctrl.cpp
+index 0617cbd94..b95f03983 100644
+--- a/host/lib/usrp/dboard/rhodium/rhodium_cpld_ctrl.cpp
++++ b/host/lib/usrp/dboard/rhodium/rhodium_cpld_ctrl.cpp
+@@ -18,7 +18,7 @@ namespace {
+ //! Address of the CPLD scratch register
+ constexpr uint8_t CPLD_REGS_SCRATCH = 0x05;
+ //! Address of the CPLD gain table selection register
+-constexpr uint8_t CPLD_REGS_GAIN_TBL_SEL = 0x06;
++// constexpr uint8_t CPLD_REGS_GAIN_TBL_SEL = 0x06;
+ 
+ constexpr uint32_t MAX_GAIN_INDEX    = 60;
+ constexpr uint32_t MAX_LO_GAIN_INDEX = 30;
+-- 
+2.30.2
+

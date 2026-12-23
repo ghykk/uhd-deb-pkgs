@@ -1,0 +1,16 @@
+uhd-4.3 (4.3.0.0-1) unstable; urgency=medium
+
+  * Package UHD 4.3.0.0 in /opt/uhd/4.3, so that it can be installed
+    alongside other versions of UHD.
+  * Patches:
+    - missing-includes.patch
+    - cmake-config-use-own-prefix.patch
+    - cmake-config-version-range.patch
+    - versioned-environment-variables.patch
+    - images-downloader-confirm-packaged.patch
+    - python-compatibility.patch
+    - usrpctl-use-own-probe.patch
+    - newer-boost-and-gcc.patch
+    - chdr-ctrl-xport-make-out-of-header.patch
+
+ -- UHD packaging <179685410+ghykk@users.noreply.github.com>  Tue, 22 Dec 2026 18:00:00 +0000

@@ -1,0 +1,196 @@
+Description: Read per-version environment variables before the generic ones
+ UHD 4.10 looks at UHD_IMAGES_DIR_4_10 before UHD_IMAGES_DIR, and likewise for
+ the other path variables, so that one of several installed versions can be
+ configured on its own.
+Author: UHD packaging <179685410+ghykk@users.noreply.github.com>
+Forwarded: no
+Last-Update: 2026-12-22
+---
+
+diff --git a/host/lib/include/uhdlib/utils/paths.hpp b/host/lib/include/uhdlib/utils/paths.hpp
+index bf38de021..5ec522659 100644
+--- a/host/lib/include/uhdlib/utils/paths.hpp
++++ b/host/lib/include/uhdlib/utils/paths.hpp
+@@ -19,6 +19,19 @@ namespace uhd {
+  */
+ std::string path_expandvars(const std::string& path);
+ 
++/*! \brief Get the value of an environment variable, preferring a variable that is
++ * specific to this version of UHD.
++ *
++ * When several versions of UHD are installed, a setting for only one of them can be
++ * made by appending its major and API version to the name of the variable. For
++ * example, UHD 4.10 looks for UHD_IMAGES_DIR_4_10 first, then for UHD_IMAGES_DIR.
++ *
++ * \param var_name The name of the variable without the version suffix
++ * \param default_val The value to return if neither variable is set
++ */
++std::string get_versioned_env_var(
++    const std::string& var_name, const std::string& default_val = "");
++
+ //! Compatibility function for deprecated CSV file reader. Remove this when CSV
+ // format for IQ/DC cal gets removed.
+ std::string get_appdata_path(void);
+diff --git a/host/lib/utils/paths.cpp b/host/lib/utils/paths.cpp
+index 0863a5c6c..48fa7df3b 100644
+--- a/host/lib/utils/paths.cpp
++++ b/host/lib/utils/paths.cpp
+@@ -10,6 +10,7 @@
+ #include <uhd/exception.hpp>
+ #include <uhd/utils/log.hpp>
+ #include <uhd/utils/paths.hpp>
++#include <uhd/version.hpp>
+ #include <uhdlib/utils/paths.hpp>
+ #include <boost/algorithm/string.hpp>
+ #include <boost/dll/runtime_symbol_info.hpp>
+@@ -36,6 +37,19 @@ namespace fs = std::filesystem;
+ 
+ static constexpr char UHD_CAL_DATA_PATH_VAR[] = "UHD_CAL_DATA_PATH";
+ 
++static std::string get_env_var(
++    const std::string& var_name, const std::string& default_val = "");
++
++std::string uhd::get_versioned_env_var(
++    const std::string& var_name, const std::string& default_val)
++{
++    // See uhd/version.hpp for the encoding of UHD_VERSION
++    static const std::string suffix = "_" + std::to_string(UHD_VERSION / 1000000) + "_"
++                                      + std::to_string(UHD_VERSION / 10000 % 100);
++    const std::string versioned_val = get_env_var(var_name + suffix, "");
++    return versioned_val.empty() ? get_env_var(var_name, default_val) : versioned_val;
++}
++
+ /*! Get the value of an environment variable.
+  *
+  * The returned std::string is the full environment variable string, and thus
+@@ -46,7 +60,7 @@ static constexpr char UHD_CAL_DATA_PATH_VAR[] = "UHD_CAL_DATA_PATH";
+  * \returns The string value of the environment variable.
+  */
+ static std::string get_env_var(
+-    const std::string& var_name, const std::string& default_val = "")
++    const std::string& var_name, const std::string& default_val)
+ {
+     std::string env_result = default_val;
+     char* env_var_str      = NULL;
+@@ -87,7 +101,7 @@ static std::vector<std::string> get_env_paths(const std::string& var_name)
+     boost::tokenizer<boost::char_separator<char>>( \
+         inp, boost::char_separator<char>(env_path_sep.c_str()))
+ 
+-    std::string var_value = get_env_var(var_name);
++    std::string var_value = uhd::get_versioned_env_var(var_name);
+ 
+     std::vector<std::string> paths;
+ 
+@@ -245,7 +259,7 @@ std::string uhd::get_tmp_path(void)
+ // removed.
+ std::string uhd::get_appdata_path(void)
+ {
+-    const std::string uhdcalib_path = get_env_var("UHD_CONFIG_DIR");
++    const std::string uhdcalib_path = get_versioned_env_var("UHD_CONFIG_DIR");
+     if (not uhdcalib_path.empty()) {
+         UHD_LOG_WARNING("UHD",
+             "The environment variable UHD_CONFIG_DIR is deprecated. Refer to "
+@@ -269,13 +283,13 @@ std::string uhd::get_appdata_path(void)
+ std::string uhd::get_pkg_path(void)
+ {
+     fs::path pkg_path = fs::path(uhd::get_lib_path()).parent_path().lexically_normal();
+-    return get_env_var("UHD_PKG_PATH", pkg_path.string());
++    return get_versioned_env_var("UHD_PKG_PATH", pkg_path.string());
+ }
+ 
+ 
+ std::string uhd::get_pkg_data_path()
+ {
+-    return get_env_var("UHD_PKG_DATA_PATH",
++    return get_versioned_env_var("UHD_PKG_DATA_PATH",
+         (fs::path(uhd::get_pkg_path() / fs::path(uhd::build_info::pkg_data_dir()))
+                 .string()));
+ }
+@@ -292,7 +306,7 @@ std::string uhd::get_lib_path(void)
+ std::string uhd::get_cal_data_path(void)
+ {
+     // The easy case: User has set the environment variable
+-    const std::string uhdcalib_path = get_env_var(UHD_CAL_DATA_PATH_VAR);
++    const std::string uhdcalib_path = get_versioned_env_var(UHD_CAL_DATA_PATH_VAR);
+     if (not uhdcalib_path.empty()) {
+         return uhdcalib_path;
+     }
+diff --git a/host/lib/utils/prefs.cpp b/host/lib/utils/prefs.cpp
+index 2a35f762c..c468a5c3f 100644
+--- a/host/lib/utils/prefs.cpp
++++ b/host/lib/utils/prefs.cpp
+@@ -103,9 +103,7 @@ config_parser& uhd::prefs::get_uhd_config()
+         }
+         std::string env_conf_file;
+         try { // getenv into std::string can fail
+-            if (std::getenv(UHD_CONF_FILE_VAR) != NULL) {
+-                env_conf_file = std::string(std::getenv(UHD_CONF_FILE_VAR));
+-            }
++            env_conf_file = get_versioned_env_var(UHD_CONF_FILE_VAR);
+             _update_conf_file(env_conf_file, "ENV", _conf_files);
+         } catch (const std::exception&) {
+             // nop
+diff --git a/host/python/uhd/__init__.py.in b/host/python/uhd/__init__.py.in
+index cce2d8db4..7a6b8e3c9 100644
+--- a/host/python/uhd/__init__.py.in
++++ b/host/python/uhd/__init__.py.in
+@@ -68,6 +68,12 @@ except ImportError as e:
+     if enable_pymod_utils != "ON":
+         raise e
+ 
++    def _get_versioned_env(name):
++        """Read an environment variable, preferring the one for this UHD version."""
++        return os.environ.get(
++            name + "_@UHD_VERSION_MAJOR@_@UHD_VERSION_API@"
++        ) or os.environ.get(name)
++
+     def get_tmp_path():
+         """Return the path to the temporary directory (Python-only version)."""
+         env_path = os.environ.get("UHD_TEMP_PATH")
+@@ -79,14 +85,14 @@ except ImportError as e:
+ 
+     def get_pkg_path():
+         """Return the path to the UHD package directory (Python-only version)."""
+-        env_path = os.environ.get("UHD_PKG_PATH")
++        env_path = _get_versioned_env("UHD_PKG_PATH")
+         if env_path is not None and os.path.isdir(env_path):
+             return env_path
+         return "@UHD_INSTALL_PATH@"
+ 
+     def get_pkg_data_path():
+         """Return the path to the UHD package directory (Python-only version)."""
+-        env_path = os.environ.get("UHD_PKG_DATA_PATH")
++        env_path = _get_versioned_env("UHD_PKG_DATA_PATH")
+         if env_path is not None and os.path.isdir(env_path):
+             return env_path
+         return os.path.join("@CMAKE_INSTALL_PREFIX@", "@PKG_DATA_DIR@")
+diff --git a/host/utils/uhd_images_downloader.py.in b/host/utils/uhd_images_downloader.py.in
+index 14663bf96..054b66104 100644
+--- a/host/utils/uhd_images_downloader.py.in
++++ b/host/utils/uhd_images_downloader.py.in
+@@ -81,6 +81,7 @@ _LOG_LEVEL = _LOG_LEVELS["INFO"]
+ _YES = False
+ _PROXIES = {}
+ _BASE_URL_ENV_VAR = "UHD_IMAGES_URL"
++_IMAGES_DIR_VERSIONED_VARIABLE = "UHD_IMAGES_DIR_@UHD_VERSION_MAJOR@_@UHD_VERSION_API@"
+ # pylint: enable=bad-whitespace
+ # Note: _MANIFEST_CONTENTS are placed at the bottom of this file for aesthetic reasons
+ 
+@@ -172,11 +173,12 @@ def get_images_dir(args):
+     """
+     if args.install_location:
+         return args.install_location
+-    if os.environ.get("UHD_IMAGES_DIR"):
+-        log("DEBUG",
+-            "UHD_IMAGES_DIR environment variable is set, using to set "
+-            "install location.")
+-        return os.environ.get("UHD_IMAGES_DIR")
++    for env_var in (_IMAGES_DIR_VERSIONED_VARIABLE, "UHD_IMAGES_DIR"):
++        if os.environ.get(env_var):
++            log("DEBUG",
++                "{} environment variable is set, using to set "
++                "install location.".format(env_var))
++            return os.environ.get(env_var)
+     return _DEFAULT_INSTALL_PATH
+ 
+ 

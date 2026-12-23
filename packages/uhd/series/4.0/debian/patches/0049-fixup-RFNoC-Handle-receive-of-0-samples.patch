@@ -1,0 +1,32 @@
+From 8c015021bdb7350efd762080f72966b83e91d3c0 Mon Sep 17 00:00:00 2001
+From: michael-west <michael.west@ettus.com>
+Date: Fri, 18 Dec 2020 13:38:16 -0800
+Subject: [PATCH 049/145] fixup! RFNoC: Handle receive of 0 samples
+
+---
+ host/lib/include/uhdlib/transport/rx_streamer_impl.hpp | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/host/lib/include/uhdlib/transport/rx_streamer_impl.hpp b/host/lib/include/uhdlib/transport/rx_streamer_impl.hpp
+index 087a13de7..f664eb68f 100644
+--- a/host/lib/include/uhdlib/transport/rx_streamer_impl.hpp
++++ b/host/lib/include/uhdlib/transport/rx_streamer_impl.hpp
+@@ -132,12 +132,12 @@ public:
+         const double timeout,
+         const bool one_packet)
+     {
+-        if (nsamps_per_buff == 0) {
+-            metadata.reset();
++        if (_error_metadata_cache.check(metadata)) {
+             return 0;
+         }
+ 
+-        if (_error_metadata_cache.check(metadata)) {
++        if (nsamps_per_buff == 0) {
++            metadata.reset();
+             return 0;
+         }
+ 
+-- 
+2.30.2
+

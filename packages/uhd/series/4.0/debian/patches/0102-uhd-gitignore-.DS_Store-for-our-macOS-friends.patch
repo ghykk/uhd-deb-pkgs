@@ -1,0 +1,24 @@
+From 63870396fec3eb3b4302d9c8c2f9729f46ecfe62 Mon Sep 17 00:00:00 2001
+From: Steven Koo <steven.koo@ni.com>
+Date: Fri, 12 Mar 2021 10:32:31 -0600
+Subject: [PATCH 102/145] uhd: gitignore .DS_Store for our macOS friends
+
+macOS creates .DS_Store files, which should not be checked in.
+
+Signed-off-by: Steven Koo <steven.koo@ni.com>
+---
+ .gitignore | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/.gitignore b/.gitignore
+index 3c4e4e115..61f2f07f2 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -2,3 +2,4 @@ debian
+ *~
+ *swp
+ *.pyc
++.DS_Store
+-- 
+2.30.2
+

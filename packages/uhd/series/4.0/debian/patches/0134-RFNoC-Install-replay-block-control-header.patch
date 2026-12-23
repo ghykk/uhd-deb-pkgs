@@ -1,0 +1,27 @@
+From 24773a9afbc2901e7b38c679c5fd140c1526d76f Mon Sep 17 00:00:00 2001
+From: michael-west <michael.west@ettus.com>
+Date: Thu, 3 Jun 2021 00:19:30 -0700
+Subject: [PATCH 134/145] RFNoC: Install replay block control header
+
+Add missing replay_block_control.hpp to list of installed headers.
+
+Signed-off-by: michael-west <michael.west@ettus.com>
+---
+ host/include/uhd/rfnoc/CMakeLists.txt | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/host/include/uhd/rfnoc/CMakeLists.txt b/host/include/uhd/rfnoc/CMakeLists.txt
+index 7fd1cd21d..3b4c1a3f7 100644
+--- a/host/include/uhd/rfnoc/CMakeLists.txt
++++ b/host/include/uhd/rfnoc/CMakeLists.txt
+@@ -45,6 +45,7 @@ UHD_INSTALL(FILES
+     moving_average_block_control.hpp
+     null_block_control.hpp
+     radio_control.hpp
++    replay_block_control.hpp
+     siggen_block_control.hpp
+     split_stream_block_control.hpp
+     switchboard_block_control.hpp
+-- 
+2.30.2
+

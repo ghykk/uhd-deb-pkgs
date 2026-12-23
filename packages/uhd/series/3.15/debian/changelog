@@ -1,0 +1,15 @@
+uhd-3.15 (3.15.0.0+git20251107-1) unstable; urgency=medium
+
+  * Package UHD 3.15.0.0 in /opt/uhd/3.15, so that it can be installed
+    alongside other versions of UHD.
+  * Use the last commit of the UHD-3.15.LTS branch. It has fixes that were made
+    after the 3.15.0.0 release, including those for current compilers.
+  * Patches:
+    - cmake-config-use-own-prefix.patch
+    - cmake-config-version-range.patch
+    - versioned-environment-variables.patch
+    - images-downloader-confirm-packaged.patch
+    - python-compatibility.patch
+    - newer-boost-and-gcc.patch
+
+ -- UHD packaging <179685410+ghykk@users.noreply.github.com>  Tue, 22 Dec 2026 18:00:00 +0000

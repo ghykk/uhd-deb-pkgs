@@ -1,0 +1,120 @@
+From fb510e2642f244157d2c555e3c915a54407ac0a2 Mon Sep 17 00:00:00 2001
+From: Martin Braun <martin.braun@ettus.com>
+Date: Fri, 8 Jan 2021 12:25:25 +0100
+Subject: [PATCH 093/145] lib: Add some virtual dtors
+
+Classes where we call delete (implicitly or explicitly) with a virtual
+inheritance structure need to declare dtors as virtual.
+This reduces compiler warnings with clang. There are no known bugs (yet)
+due to this.
+---
+ host/lib/include/uhdlib/transport/inline_io_service.hpp | 2 +-
+ host/lib/include/uhdlib/transport/io_service.hpp        | 5 +++++
+ host/lib/include/uhdlib/transport/link_base.hpp         | 4 ----
+ host/lib/include/uhdlib/usrp/common/adf4001_ctrl.hpp    | 1 +
+ host/lib/include/uhdlib/usrp/common/io_service_mgr.hpp  | 2 ++
+ host/lib/include/uhdlib/usrp/common/pwr_cal_mgr.hpp     | 2 ++
+ 6 files changed, 11 insertions(+), 5 deletions(-)
+
+diff --git a/host/lib/include/uhdlib/transport/inline_io_service.hpp b/host/lib/include/uhdlib/transport/inline_io_service.hpp
+index b44b0bad5..e1149cc3c 100644
+--- a/host/lib/include/uhdlib/transport/inline_io_service.hpp
++++ b/host/lib/include/uhdlib/transport/inline_io_service.hpp
+@@ -31,7 +31,7 @@ public:
+         return sptr(new inline_io_service());
+     }
+ 
+-    ~inline_io_service();
++    virtual ~inline_io_service();
+ 
+     void attach_recv_link(recv_link_if::sptr link) override;
+     void attach_send_link(send_link_if::sptr link) override;
+diff --git a/host/lib/include/uhdlib/transport/io_service.hpp b/host/lib/include/uhdlib/transport/io_service.hpp
+index 0cc2f86e3..c97ae49ea 100644
+--- a/host/lib/include/uhdlib/transport/io_service.hpp
++++ b/host/lib/include/uhdlib/transport/io_service.hpp
+@@ -104,6 +104,8 @@ class recv_io_if
+ public:
+     using sptr = std::shared_ptr<recv_io_if>;
+ 
++    virtual ~recv_io_if() = default;
++
+     /*!
+      * Callback for producing a flow control response (or any other response
+      * needed when a received frame_buff is released via
+@@ -188,6 +190,8 @@ class send_io_if
+ public:
+     using sptr = std::shared_ptr<send_io_if>;
+ 
++    virtual ~send_io_if() = default;
++
+     /*!
+      * Callback for sending the packet. Callback should call release_send_buff()
+      * and update any internal state needed. For example, flow control state
+@@ -366,6 +370,7 @@ public:
+     io_service()                  = default;
+     io_service(const io_service&) = delete;
+     io_service& operator=(const io_service&) = delete;
++    virtual ~io_service()                    = default;
+ };
+ 
+ }} // namespace uhd::transport
+diff --git a/host/lib/include/uhdlib/transport/link_base.hpp b/host/lib/include/uhdlib/transport/link_base.hpp
+index eaf84b80b..8820d2b87 100644
+--- a/host/lib/include/uhdlib/transport/link_base.hpp
++++ b/host/lib/include/uhdlib/transport/link_base.hpp
+@@ -166,13 +166,9 @@ public:
+     {
+     }
+ 
+-<<<<<<< HEAD
+-    virtual size_t get_num_recv_frames() const
+-=======
+     virtual ~recv_link_base() = default;
+ 
+     size_t get_num_recv_frames() const override
+->>>>>>> c3469ca62... host: Update code base using clang-tidy
+     {
+         return _num_recv_frames;
+     }
+diff --git a/host/lib/include/uhdlib/usrp/common/adf4001_ctrl.hpp b/host/lib/include/uhdlib/usrp/common/adf4001_ctrl.hpp
+index a98238a25..49a69bdbf 100644
+--- a/host/lib/include/uhdlib/usrp/common/adf4001_ctrl.hpp
++++ b/host/lib/include/uhdlib/usrp/common/adf4001_ctrl.hpp
+@@ -105,6 +105,7 @@ class adf4001_ctrl
+ {
+ public:
+     adf4001_ctrl(uhd::spi_iface::sptr _spi, int slaveno);
++    virtual ~adf4001_ctrl() = default;
+     virtual void set_lock_to_ext_ref(bool external);
+ 
+ private:
+diff --git a/host/lib/include/uhdlib/usrp/common/io_service_mgr.hpp b/host/lib/include/uhdlib/usrp/common/io_service_mgr.hpp
+index 6b2662703..613db9722 100644
+--- a/host/lib/include/uhdlib/usrp/common/io_service_mgr.hpp
++++ b/host/lib/include/uhdlib/usrp/common/io_service_mgr.hpp
+@@ -59,6 +59,8 @@ class io_service_mgr
+ public:
+     using sptr = std::shared_ptr<io_service_mgr>;
+ 
++    virtual ~io_service_mgr() = default;
++
+     /*! Connects a pair of links to an I/O service
+      *
+      * Call this method to connect a pair of links to an I/O service. For muxed
+diff --git a/host/lib/include/uhdlib/usrp/common/pwr_cal_mgr.hpp b/host/lib/include/uhdlib/usrp/common/pwr_cal_mgr.hpp
+index 4d063825b..c24e7718c 100644
+--- a/host/lib/include/uhdlib/usrp/common/pwr_cal_mgr.hpp
++++ b/host/lib/include/uhdlib/usrp/common/pwr_cal_mgr.hpp
+@@ -80,6 +80,8 @@ public:
+         get_str_type&& get_key,
+         uhd::gain_group::sptr gain_group);
+ 
++    virtual ~pwr_cal_mgr() = default;
++
+     //! Update the gain group (see make());
+     //
+     // Not thread-safe: Don't call at the same time as set_power()
+-- 
+2.30.2
+

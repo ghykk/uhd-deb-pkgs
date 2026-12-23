@@ -1,0 +1,25 @@
+From 267028822e71a8fa1496be182a197f39b0c939e4 Mon Sep 17 00:00:00 2001
+From: Martin Braun <martin.braun@ettus.com>
+Date: Fri, 8 Jan 2021 13:26:53 +0100
+Subject: [PATCH 088/145] rh: Remove unused constant
+
+This fixes a clang warning.
+---
+ host/lib/usrp/dboard/rhodium/rhodium_bands.cpp | 1 -
+ 1 file changed, 1 deletion(-)
+
+diff --git a/host/lib/usrp/dboard/rhodium/rhodium_bands.cpp b/host/lib/usrp/dboard/rhodium/rhodium_bands.cpp
+index 9f72135dd..73f1bbe0c 100644
+--- a/host/lib/usrp/dboard/rhodium/rhodium_bands.cpp
++++ b/host/lib/usrp/dboard/rhodium/rhodium_bands.cpp
+@@ -14,7 +14,6 @@ using namespace uhd::rfnoc;
+ using namespace uhd::math::fp_compare;
+ 
+ namespace {
+-constexpr double FREQ_COMPARE_EPSILON = 1e-5;
+ 
+ /* Note on the RX filter bank:
+  *
+-- 
+2.30.2
+

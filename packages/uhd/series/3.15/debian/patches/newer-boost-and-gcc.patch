@@ -1,0 +1,1061 @@
+Description: Support the Boost and GCC versions of Debian forky
+ Boost 1.87 removed old names of Boost.Asio, such as io_service, Boost 1.88
+ changed the default version of Boost.Process, Boost 1.89 removed the library
+ boost_system, and newer versions of GCC need more #include lines. This is a
+ backport of these commits of UHD:
+ - 3acf784e9886 Fix build with GCC 13 (add missing <cstdint> include)
+ - 1a6b554c0e19 host: Add cstdint include to fix gcc-13 compile.
+ - ea586168c596 lib: Replace deprecated boost::filesystem usage
+ - c4863b9b9f8b fix compilation with boost 1.85.0
+ - e75629c3cfb4 lib: Fix boost::detail::atomic_count header
+ - adfe953d965e uhd: Update ASIO usage to modern style, compatible with Boost
+   1.87
+ - 732915868acf pkg-config: Remove boost_system library from linker flags
+ The #include lines in ad9361_client.h and zero_copy.hpp, and the changes of
+ tcp_zero_copy.cpp and n230_eeprom_manager.cpp, are not from upstream.
+ GCC 16 also fails to inline the virtual functions of zero_copy_flow_ctrl.cpp
+ into themselves, so do not force it. That is not from upstream either.
+Author: UHD packaging <179685410+ghykk@users.noreply.github.com>
+Origin: backport, https://github.com/EttusResearch/uhd
+Last-Update: 2026-12-23
+---
+
+diff --git a/host/examples/network_relay.cpp b/host/examples/network_relay.cpp
+index 9a9f56eb5..39ad38d1c 100644
+--- a/host/examples/network_relay.cpp
++++ b/host/examples/network_relay.cpp
+@@ -78,21 +78,21 @@ public:
+         : _port(port)
+     {
+         {
+-            asio::ip::udp::resolver resolver(_io_service);
+-            asio::ip::udp::resolver::query query(asio::ip::udp::v4(), server_addr, port);
+-            asio::ip::udp::endpoint endpoint = *resolver.resolve(query);
++            asio::ip::udp::resolver resolver(_io_context);
++            asio::ip::udp::endpoint endpoint =
++            *resolver.resolve(asio::ip::udp::v4(), server_addr, port).begin();
+ 
+             _server_socket = boost::shared_ptr<asio::ip::udp::socket>(
+-                new asio::ip::udp::socket(_io_service, endpoint));
++                new asio::ip::udp::socket(_io_context, endpoint));
+             resize_buffs(_server_socket, server_rx_size, server_tx_size);
+         }
+         {
+-            asio::ip::udp::resolver resolver(_io_service);
+-            asio::ip::udp::resolver::query query(asio::ip::udp::v4(), client_addr, port);
+-            asio::ip::udp::endpoint endpoint = *resolver.resolve(query);
++            asio::ip::udp::resolver resolver(_io_context);
++            asio::ip::udp::endpoint endpoint =
++            *resolver.resolve(asio::ip::udp::v4(), client_addr, port).begin();
+ 
+             _client_socket = boost::shared_ptr<asio::ip::udp::socket>(
+-                new asio::ip::udp::socket(_io_service));
++                new asio::ip::udp::socket(_io_context));
+             _client_socket->open(asio::ip::udp::v4());
+             _client_socket->connect(endpoint);
+             resize_buffs(_client_socket, client_rx_size, client_tx_size);
+@@ -173,7 +173,7 @@ private:
+ 
+     const std::string _port;
+     boost::thread_group _thread_group;
+-    asio::io_service _io_service;
++    asio::io_context _io_context;
+     asio::ip::udp::endpoint _endpoint;
+     boost::mutex _endpoint_mutex;
+     socket_type _server_socket, _client_socket;
+diff --git a/host/include/uhd/transport/nirio/rpc/rpc_client.hpp b/host/include/uhd/transport/nirio/rpc/rpc_client.hpp
+index 80ba20320..f4a606b53 100644
+--- a/host/include/uhd/transport/nirio/rpc/rpc_client.hpp
++++ b/host/include/uhd/transport/nirio/rpc/rpc_client.hpp
+@@ -55,20 +55,20 @@ private:
+         const boost::system::error_code& err, size_t transferred, size_t expected);
+     void _wait_for_next_response_header();
+ 
+-    inline void _stop_io_service()
++    inline void _stop_io_context()
+     {
+-        if (_io_service_thread.get()) {
++        if (_io_context_thread.get()) {
+             UHD_LOG_DEBUG("NIRIO", "rpc_client stopping...");
+-            _io_service.stop();
+-            _io_service_thread->join();
+-            _io_service_thread.reset();
++            _io_context.stop();
++            _io_context_thread->join();
++            _io_context_thread.reset();
+             UHD_LOG_DEBUG("NIRIO", "rpc_client stopped.");
+         }
+     }
+ 
+     // Services
+-    boost::asio::io_service _io_service;
+-    boost::scoped_ptr<boost::thread> _io_service_thread;
++    boost::asio::io_context _io_context;
++    std::unique_ptr<boost::thread> _io_context_thread;
+     boost::asio::ip::tcp::socket _socket;
+     // Handshake info
+     hshake_args_t _hshake_args_client;
+diff --git a/host/include/uhd/transport/zero_copy.hpp b/host/include/uhd/transport/zero_copy.hpp
+index 1ca622043..a025efe1f 100644
+--- a/host/include/uhd/transport/zero_copy.hpp
++++ b/host/include/uhd/transport/zero_copy.hpp
+@@ -10,9 +10,9 @@
+ 
+ #include <uhd/config.hpp>
+ #include <uhd/utils/noncopyable.hpp>
+-#include <boost/detail/atomic_count.hpp>
+ #include <boost/intrusive_ptr.hpp>
+ #include <boost/shared_ptr.hpp>
++#include <boost/smart_ptr/detail/atomic_count.hpp>
+ #include <boost/utility.hpp>
+ 
+ namespace uhd { namespace transport {
+diff --git a/host/include/uhd/types/eeprom.hpp b/host/include/uhd/types/eeprom.hpp
+index d2b29fe6b..9c38795ae 100644
+--- a/host/include/uhd/types/eeprom.hpp
++++ b/host/include/uhd/types/eeprom.hpp
+@@ -7,6 +7,7 @@
+ #ifndef INCLUDED_UHD_EEPROM_HPP
+ #define INCLUDED_UHD_EEPROM_HPP
+ 
++#include <cstdint>
+ #include <map>
+ #include <string>
+ #include <vector>
+diff --git a/host/lib/deps/rpclib/include/rpc/detail/async_writer.h b/host/lib/deps/rpclib/include/rpc/detail/async_writer.h
+index 1e17f1292..2b97361c8 100644
+--- a/host/lib/deps/rpclib/include/rpc/detail/async_writer.h
++++ b/host/lib/deps/rpclib/include/rpc/detail/async_writer.h
+@@ -19,9 +19,9 @@ namespace detail {
+ //! \brief Common logic for classes that have a write queue with async writing.
+ class async_writer : public std::enable_shared_from_this<async_writer> {
+ public:
+-    async_writer(boost::asio::io_service *io,
++    async_writer(boost::asio::io_context* io,
+                  boost::asio::ip::tcp::socket socket)
+-        : socket_(std::move(socket)), write_strand_(*io), exit_(false) {}
++        : socket_(std::move(socket)), write_strand_(io->get_executor()), exit_(false) {}
+ 
+     void do_write() {
+         if (exit_) {
+@@ -31,9 +31,9 @@ public:
+         auto &item = write_queue_.front();
+         // the data in item remains valid until the handler is called
+         // since it will still be in the queue physically until then.
+-        boost::asio::async_write(
+-            socket_, boost::asio::buffer(item.data(), item.size()),
+-            write_strand_.wrap(
++        boost::asio::async_write(socket_,
++            boost::asio::buffer(item.data(), item.size()),
++            boost::asio::bind_executor(write_strand_,
+                 [this, self](boost::system::error_code ec, std::size_t transferred) {
+                     (void)transferred;
+                     if (!ec) {
+@@ -69,7 +69,7 @@ public:
+ 
+ protected:
+     boost::asio::ip::tcp::socket socket_;
+-    boost::asio::io_service::strand write_strand_;
++    boost::asio::strand<boost::asio::io_context::executor_type> write_strand_;
+     std::atomic_bool exit_{false};
+     bool exited_ = false;
+     std::mutex m_exit_;
+diff --git a/host/lib/deps/rpclib/include/rpc/detail/server_session.h b/host/lib/deps/rpclib/include/rpc/detail/server_session.h
+index 754c0879c..474e4b589 100644
+--- a/host/lib/deps/rpclib/include/rpc/detail/server_session.h
++++ b/host/lib/deps/rpclib/include/rpc/detail/server_session.h
+@@ -22,7 +22,7 @@ namespace detail {
+ 
+ class server_session : public async_writer {
+ public:
+-    server_session(server *srv, boost::asio::io_service *io,
++    server_session(server* srv, boost::asio::io_context* io,
+                    boost::asio::ip::tcp::socket socket,
+                    std::shared_ptr<dispatcher> disp, bool suppress_exceptions);
+     void start();
+@@ -34,8 +34,8 @@ private:
+ 
+ private:
+     server* parent_;
+-    boost::asio::io_service *io_;
+-    boost::asio::io_service::strand read_strand_;
++    boost::asio::io_context* io_;
++    boost::asio::strand<boost::asio::io_context::executor_type> read_strand_;
+     std::shared_ptr<dispatcher> disp_;
+     RPCLIB_MSGPACK::unpacker pac_;
+     RPCLIB_MSGPACK::sbuffer output_buf_;
+diff --git a/host/lib/deps/rpclib/lib/rpc/client.cc b/host/lib/deps/rpclib/lib/rpc/client.cc
+index 1b366e491..db5a40957 100644
+--- a/host/lib/deps/rpclib/lib/rpc/client.cc
++++ b/host/lib/deps/rpclib/lib/rpc/client.cc
+@@ -29,7 +29,7 @@ struct client::impl {
+     impl(client *parent, std::string const &addr, uint16_t port)
+         : parent_(parent),
+           io_(),
+-          strand_(io_),
++          strand_(io_.get_executor()),
+           call_idx_(0),
+           addr_(addr),
+           port_(port),
+@@ -41,11 +41,11 @@ struct client::impl {
+         pac_.reserve_buffer(default_buffer_size);
+     }
+ 
+-    void do_connect(tcp::resolver::iterator endpoint_iterator) {
++    void do_connect(const tcp::resolver::results_type& endpoints) {
+         LOG_INFO("Initiating connection.");
+         boost::asio::async_connect(
+-            writer_->socket_, endpoint_iterator,
+-            [this](boost::system::error_code ec, tcp::resolver::iterator) {
++            writer_->socket_, endpoints,
++            [this](boost::system::error_code ec, tcp::endpoint) {
+                 std::unique_lock<std::mutex> lock(mut_connection_finished_);
+                 if (!ec) {
+                     LOG_INFO("Client connected to {}:{}", addr_, port_);
+@@ -92,7 +92,7 @@ struct client::impl {
+                             std::get<1>(current_call)
+                                 .set_exception(std::current_exception());
+                         }
+-                        strand_.post(
++                        boost::asio::post(strand_,
+                             [this, id]() { ongoing_calls_.erase(id); });
+                     }
+ 
+@@ -135,8 +135,8 @@ struct client::impl {
+         std::pair<std::string, std::promise<RPCLIB_MSGPACK::object_handle>>;
+ 
+     client *parent_;
+-    boost::asio::io_service io_;
+-    boost::asio::io_service::strand strand_;
++    boost::asio::io_context io_;
++    boost::asio::strand<boost::asio::io_context::executor_type> strand_;
+     std::atomic<int> call_idx_; /// The index of the last call made
+     std::unordered_map<uint32_t, call_t> ongoing_calls_;
+     std::string addr_;
+@@ -155,9 +155,9 @@ struct client::impl {
+ client::client(std::string const &addr, uint16_t port)
+     : pimpl(new client::impl(this, addr, port)) {
+     tcp::resolver resolver(pimpl->io_);
+-    auto endpoint_it =
+-        resolver.resolve({pimpl->addr_, std::to_string(pimpl->port_)});
+-    pimpl->do_connect(endpoint_it);
++    auto endpoints =
++        resolver.resolve(pimpl->addr_, std::to_string(pimpl->port_));
++    pimpl->do_connect(endpoints);
+     std::thread io_thread([this]() {
+         RPCLIB_CREATE_LOG_CHANNEL(client)
+         name_thread("client");
+@@ -181,7 +181,7 @@ int client::get_next_call_idx() {
+ void client::post(std::shared_ptr<RPCLIB_MSGPACK::sbuffer> buffer, int idx,
+                   std::string const &func_name,
+                   std::shared_ptr<rsp_promise> p) {
+-    pimpl->strand_.post([=]() {
++    boost::asio::post(pimpl->strand_, [buffer, idx, func_name, p, this]() {
+         pimpl->ongoing_calls_.insert(
+             std::make_pair(idx, std::make_pair(func_name, std::move(*p))));
+         pimpl->write(std::move(*buffer));
+@@ -189,7 +189,7 @@ void client::post(std::shared_ptr<RPCLIB_MSGPACK::sbuffer> buffer, int idx,
+ }
+ 
+ void client::post(RPCLIB_MSGPACK::sbuffer *buffer) {
+-    pimpl->strand_.post([=]() {
++    boost::asio::post(pimpl->strand_, [buffer, this]() {
+         pimpl->write(std::move(*buffer));
+         delete buffer;
+     });
+diff --git a/host/lib/deps/rpclib/lib/rpc/detail/server_session.cc b/host/lib/deps/rpclib/lib/rpc/detail/server_session.cc
+index 3f1ed48c9..49ebcc089 100644
+--- a/host/lib/deps/rpclib/lib/rpc/detail/server_session.cc
++++ b/host/lib/deps/rpclib/lib/rpc/detail/server_session.cc
+@@ -13,14 +13,14 @@ namespace detail {
+ 
+ static constexpr std::size_t default_buffer_size = rpc::constants::DEFAULT_BUFFER_SIZE;
+ 
+-server_session::server_session(server *srv, boost::asio::io_service *io,
++server_session::server_session(server *srv, boost::asio::io_context *io,
+                                boost::asio::ip::tcp::socket socket,
+                                std::shared_ptr<dispatcher> disp,
+                                bool suppress_exceptions)
+     : async_writer(io, std::move(socket)),
+       parent_(srv),
+       io_(io),
+-      read_strand_(*io),
++      read_strand_(io->get_executor()),
+       disp_(disp),
+       pac_(),
+       suppress_exceptions_(suppress_exceptions) {
+@@ -33,18 +33,23 @@ void server_session::start() { do_read(); }
+ void server_session::close() {
+     LOG_INFO("Closing session.");
+     exit_ = true;
+-    write_strand_.post([this]() { socket_.close(); });
++    boost::asio::post(write_strand_, [this]() {
++        try {
++            socket_.close();
++        } catch (const boost::system::system_error&) {
++            LOG_WARN("Error during closing socket.");
++        }
++    });
+ }
+ 
+ void server_session::do_read() {
+     auto self(shared_from_this());
+     constexpr std::size_t max_read_bytes = default_buffer_size;
+-    socket_.async_read_some(
+-        boost::asio::buffer(pac_.buffer(), default_buffer_size),
++    socket_.async_read_some(boost::asio::buffer(pac_.buffer(), default_buffer_size),
+         // I don't think max_read_bytes needs to be captured explicitly
+         // (since it's constexpr), but MSVC insists.
+-        read_strand_.wrap([this, self, max_read_bytes](boost::system::error_code ec,
+-                                                       std::size_t length) {
++        boost::asio::bind_executor(read_strand_, [this, self, max_read_bytes](boost::system::error_code ec,
++                                                                              std::size_t length) {
+             if (!ec) {
+                 pac_.buffer_consumed(length);
+                 RPCLIB_MSGPACK::unpacked result;
+@@ -54,7 +59,7 @@ void server_session::do_read() {
+ 
+                     // any worker thread can take this call
+                     auto z = std::shared_ptr<RPCLIB_MSGPACK::zone>(result.zone().release());
+-                    io_->post([
++                    boost::asio::post(io_->get_executor(), [
+                         this, msg, z
+                     ]() {
+                         this_handler().clear();
+@@ -87,10 +92,10 @@ void server_session::do_read() {
+                         if (!resp.is_empty()) {
+ #ifdef _MSC_VER
+                             // doesn't compile otherwise.
+-                            write_strand_.post(
++                            boost::asio::post(write_strand_,
+                                 [=]() { write(resp.get_data()); });
+ #else
+-                            write_strand_.post(
++                            boost::asio::post(write_strand_,
+                                 [this, resp, z]() { write(resp.get_data()); });
+ #endif
+                         }
+@@ -99,14 +104,14 @@ void server_session::do_read() {
+                             LOG_WARN("Session exit requested from a handler.");
+                             // posting through the strand so this comes after
+                             // the previous write
+-                            write_strand_.post([this]() { exit_ = true; });
++                            boost::asio::post(write_strand_, [this]() { exit_ = true; });
+                         }
+ 
+                         if (this_server().stopping_) {
+                             LOG_WARN("Server exit requested from a handler.");
+                             // posting through the strand so this comes after
+                             // the previous write
+-                            write_strand_.post(
++                            boost::asio::post(write_strand_,
+                                 [this]() { parent_->close_sessions(); });
+                         }
+                     });
+diff --git a/host/lib/deps/rpclib/lib/rpc/server.cc b/host/lib/deps/rpclib/lib/rpc/server.cc
+index 4facb93a8..d0638cb8f 100644
+--- a/host/lib/deps/rpclib/lib/rpc/server.cc
++++ b/host/lib/deps/rpclib/lib/rpc/server.cc
+@@ -25,7 +25,7 @@ struct server::impl {
+         : parent_(parent),
+           io_(),
+           acceptor_(io_,
+-                    tcp::endpoint(ip::address::from_string(address), port)),
++                    tcp::endpoint(ip::make_address(address), port)),
+           socket_(io_),
+           suppress_exceptions_(false) {}
+ 
+@@ -66,7 +66,7 @@ struct server::impl {
+     }
+ 
+     server *parent_;
+-    io_service io_;
++    io_context io_;
+     ip::tcp::acceptor acceptor_;
+     ip::tcp::socket socket_;
+     rpc::detail::thread_group loop_workers_;
+diff --git a/host/lib/include/uhdlib/utils/compat_check.hpp b/host/lib/include/uhdlib/utils/compat_check.hpp
+index 36faccc9d..f3c11f5ac 100644
+--- a/host/lib/include/uhdlib/utils/compat_check.hpp
++++ b/host/lib/include/uhdlib/utils/compat_check.hpp
+@@ -8,6 +8,7 @@
+ #define INCLUDED_UHDLIB_UTILS_COMPATCHECK_HPP
+ 
+ #include <cstddef>
++#include <cstdint>
+ #include <string>
+ 
+ namespace uhd {
+diff --git a/host/lib/include/uhdlib/utils/eeprom_utils.hpp b/host/lib/include/uhdlib/utils/eeprom_utils.hpp
+index 53390b200..d97e78640 100644
+--- a/host/lib/include/uhdlib/utils/eeprom_utils.hpp
++++ b/host/lib/include/uhdlib/utils/eeprom_utils.hpp
+@@ -8,7 +8,6 @@
+ #include <uhd/types/dict.hpp>
+ #include <uhd/types/mac_addr.hpp>
+ #include <uhd/utils/log.hpp>
+-#include <boost/asio/ip/address_v4.hpp>
+ #include <string>
+ #include <vector>
+ 
+@@ -27,7 +26,7 @@ std::string uint16_bytes_to_string(const uhd::byte_vector_t& bytes);
+  * see if the resulting contents will contain duplicates.  Useful error
+  * messages are logged describing any duplicates.
+  *
+- * <field_type> must provide to_string() and from_string() functions
++ * <field_type> must provide from_string() functions
+  *
+  * \param error_label Label to put on error messages
+  * \param new_eeprom New EEPROM contents
+@@ -36,12 +35,13 @@ std::string uint16_bytes_to_string(const uhd::byte_vector_t& bytes);
+  * \param keys Keys to examine for duplicate values
+  * \return true if duplicates are found, false if not
+  */
+-template <typename field_type>
++template <typename str_normalizer_type>
+ bool check_for_duplicates(const std::string& error_label,
+     const uhd::dict<std::string, std::string>& new_eeprom,
+     const uhd::dict<std::string, std::string>& curr_eeprom,
+     const std::string& category,
+-    const std::vector<std::string>& keys)
++    const std::vector<std::string>& keys,
++    str_normalizer_type&& str_normalizer)
+ {
+     bool has_duplicates = false;
+     for (size_t i = 0; i < keys.size(); i++) {
+@@ -52,7 +52,7 @@ bool check_for_duplicates(const std::string& error_label,
+             continue;
+         }
+ 
+-        auto value = field_type::from_string(new_eeprom[key]).to_string();
++        auto value = str_normalizer(new_eeprom[key]);
+ 
+         // Check other values in new_eeprom for duplicate
+         // Starting at key index i+1 so the same duplicate is not found twice
+@@ -61,7 +61,7 @@ bool check_for_duplicates(const std::string& error_label,
+             if (not new_eeprom.has_key(other_key)) {
+                 continue;
+             }
+-            auto other_value = field_type::from_string(new_eeprom[other_key]).to_string();
++            auto other_value = str_normalizer(new_eeprom[other_key]);
+             if (value == other_value) {
+                 // Value is a duplicate of another supplied value
+                 UHD_LOG_ERROR(error_label,
+diff --git a/host/lib/transport/dpdk_simple.cpp b/host/lib/transport/dpdk_simple.cpp
+index 205a1d403..d61eb77a6 100644
+--- a/host/lib/transport/dpdk_simple.cpp
++++ b/host/lib/transport/dpdk_simple.cpp
+@@ -73,7 +73,7 @@ public:
+         UHD_ASSERT_THROW(tx_mbuf)
+         size_t nbytes = boost::asio::buffer_size(buff);
+         UHD_ASSERT_THROW(nbytes <= frame_size)
+-        const uint8_t* user_data = boost::asio::buffer_cast<const uint8_t*>(buff);
++        const uint8_t* user_data = static_cast<const uint8_t*>(buff.data());
+ 
+         uint8_t* pkt_data = (uint8_t*)uhd_dpdk_buf_to_data(_tx_sock, tx_mbuf);
+         std::memcpy(pkt_data, user_data, nbytes);
+@@ -98,7 +98,7 @@ public:
+     {
+         struct rte_mbuf* rx_mbuf;
+         size_t buff_size   = boost::asio::buffer_size(buff);
+-        uint8_t* user_data = boost::asio::buffer_cast<uint8_t*>(buff);
++        uint8_t* user_data = static_cast<uint8_t*>(buff.data());
+ 
+         int bufs = uhd_dpdk_recv(_rx_sock, &rx_mbuf, 1, (int)(timeout * USEC));
+         if (bufs != 1 || rx_mbuf == nullptr) {
+diff --git a/host/lib/transport/if_addrs.cpp b/host/lib/transport/if_addrs.cpp
+index a1cb6909f..4c43c95d5 100644
+--- a/host/lib/transport/if_addrs.cpp
++++ b/host/lib/transport/if_addrs.cpp
+@@ -50,8 +50,8 @@ std::vector<uhd::transport::if_addrs_t> uhd::transport::get_if_addrs(void)
+                        == boost::asio::ip::address_v4(0)) {
+                 // manually calculate broadcast address
+                 // https://svn.boost.org/trac/boost/ticket/5198
+-                const uint32_t addr  = sockaddr_to_ip_addr(iter->ifa_addr).to_ulong();
+-                const uint32_t mask  = sockaddr_to_ip_addr(iter->ifa_netmask).to_ulong();
++                const uint32_t addr  = sockaddr_to_ip_addr(iter->ifa_addr).to_uint();
++                const uint32_t mask  = sockaddr_to_ip_addr(iter->ifa_netmask).to_uint();
+                 const uint32_t bcast = (addr & mask) | ~mask;
+                 if_addr.bcast        = boost::asio::ip::address_v4(bcast).to_string();
+             }
+diff --git a/host/lib/transport/nirio/rpc/rpc_client.cpp b/host/lib/transport/nirio/rpc/rpc_client.cpp
+index 3454e8754..2fd11e5a3 100644
+--- a/host/lib/transport/nirio/rpc/rpc_client.cpp
++++ b/host/lib/transport/nirio/rpc/rpc_client.cpp
+@@ -26,7 +26,7 @@ rpc_client::rpc_client(const std::string& server,
+     const std::string& port,
+     uint32_t process_id,
+     uint32_t host_id)
+-    : _socket(_io_service)
++    : _socket(_io_context), _hshake_args_server()
+ {
+     // Fill in handshake info
+     _hshake_args_client.version             = CURRENT_VERSION;
+@@ -37,16 +37,14 @@ rpc_client::rpc_client(const std::string& server,
+ 
+     try {
+         // Synchronous resolve + connect
+-        tcp::resolver resolver(_io_service);
+-        // Create flags object with all special flags disabled. Especially the following:
++        tcp::resolver resolver(_io_context);
++        // All special flags disabled. Especially the following:
+         //- address_configured: Only return addresses if a non-loopback address is
+         // configured for the system.
+         //- numeric_host: No name resolution should be attempted for host
+         //- numeric_service: No name resolution should be attempted for service
+-        tcp::resolver::query::flags query_flags(tcp::resolver::query::passive);
+-        tcp::resolver::query query(tcp::v4(), server, port, query_flags);
+-        tcp::resolver::iterator iterator = resolver.resolve(query);
+-        boost::asio::connect(_socket, iterator);
++        auto endpoints = resolver.resolve(server, port, tcp::resolver::passive);
++        boost::asio::connect(_socket, endpoints);
+ 
+         UHD_LOGGER_TRACE("NIRIO") << "rpc_client connected to server.";
+ 
+@@ -72,10 +70,10 @@ rpc_client::rpc_client(const std::string& server,
+                 UHD_LOGGER_TRACE("NIRIO") << "rpc_client bound to server.";
+                 _wait_for_next_response_header();
+ 
+-                // Spawn a thread for the io_service callback handler. This thread will
++                // Spawn a thread for the io_context callback handler. This thread will
+                 // run until rpc_client is destroyed.
+-                _io_service_thread.reset(new boost::thread(
+-                    boost::bind(&boost::asio::io_service::run, &_io_service)));
++                _io_context_thread.reset(new boost::thread(
++                    boost::bind(&boost::asio::io_context::run, &_io_context)));
+             } else {
+                 UHD_LOGGER_DEBUG("NIRIO") << "rpc_client handshake failed.";
+                 _exec_err.assign(boost::asio::error::connection_refused,
+@@ -99,7 +97,7 @@ rpc_client::rpc_client(const std::string& server,
+ 
+ rpc_client::~rpc_client()
+ {
+-    _stop_io_service();
++    _stop_io_context();
+ }
+ 
+ const boost::system::error_code& rpc_client::call(func_id_t func_id,
+@@ -109,7 +107,7 @@ const boost::system::error_code& rpc_client::call(func_id_t func_id,
+ {
+     boost::mutex::scoped_lock lock(_mutex);
+ 
+-    if (_io_service_thread.get()) {
++    if (_io_context_thread.get()) {
+         _request.header.func_id = func_id;
+         in_args.store(_request.data);
+         _request.header.func_args_size = _request.data.size();
+@@ -146,7 +144,7 @@ const boost::system::error_code& rpc_client::call(func_id_t func_id,
+             UHD_LOGGER_DEBUG("NIRIO") << "rpc_client connection dropped.";
+             _exec_err.assign(boost::asio::error::connection_aborted,
+                 boost::asio::error::get_system_category());
+-            _stop_io_service();
++            _stop_io_context();
+         }
+ 
+         // Verify that we are talking to the correct endpoint
+diff --git a/host/lib/transport/tcp_zero_copy.cpp b/host/lib/transport/tcp_zero_copy.cpp
+index 5cb713427..f3d2145ea 100644
+--- a/host/lib/transport/tcp_zero_copy.cpp
++++ b/host/lib/transport/tcp_zero_copy.cpp
+@@ -153,12 +153,12 @@ public:
+             << boost::format("Creating tcp transport for %s %s") % addr % port;
+ 
+         // resolve the address
+-        asio::ip::tcp::resolver resolver(_io_service);
+-        asio::ip::tcp::resolver::query query(asio::ip::tcp::v4(), addr, port);
+-        asio::ip::tcp::endpoint receiver_endpoint = *resolver.resolve(query);
++        asio::ip::tcp::resolver resolver(_io_context);
++        asio::ip::tcp::endpoint receiver_endpoint =
++            *resolver.resolve(asio::ip::tcp::v4(), addr, port).begin();
+ 
+         // create, open, and connect the socket
+-        _socket.reset(new asio::ip::tcp::socket(_io_service));
++        _socket.reset(new asio::ip::tcp::socket(_io_context));
+         _socket->connect(receiver_endpoint);
+         _sock_fd = _socket->native_handle();
+ 
+@@ -229,7 +229,7 @@ private:
+     size_t _next_recv_buff_index, _next_send_buff_index;
+ 
+     // asio guts -> socket and service
+-    asio::io_service _io_service;
++    asio::io_context _io_context;
+     boost::shared_ptr<asio::ip::tcp::socket> _socket;
+     int _sock_fd;
+ };
+diff --git a/host/lib/transport/udp_simple.cpp b/host/lib/transport/udp_simple.cpp
+index 48d7b500e..deac6795d 100644
+--- a/host/lib/transport/udp_simple.cpp
++++ b/host/lib/transport/udp_simple.cpp
+@@ -27,13 +27,12 @@ public:
+             << boost::format("Creating udp transport for %s %s") % addr % port;
+ 
+         // resolve the address
+-        asio::ip::udp::resolver resolver(_io_service);
+-        asio::ip::udp::resolver::query query(
+-            asio::ip::udp::v4(), addr, port, asio::ip::resolver_query_base::all_matching);
+-        _send_endpoint = *resolver.resolve(query);
++        asio::ip::udp::resolver resolver(_io_context);
++        _send_endpoint =
++            *resolver.resolve(asio::ip::udp::v4(), addr, port, asio::ip::resolver_query_base::all_matching).begin();
+ 
+         // create and open the socket
+-        _socket = socket_sptr(new asio::ip::udp::socket(_io_service));
++        _socket = socket_sptr(new asio::ip::udp::socket(_io_context));
+         _socket->open(asio::ip::udp::v4());
+ 
+         // allow broadcasting
+@@ -70,7 +69,7 @@ public:
+ 
+ private:
+     bool _connected;
+-    asio::io_service _io_service;
++    asio::io_context _io_context;
+     socket_sptr _socket;
+     asio::ip::udp::endpoint _send_endpoint;
+     asio::ip::udp::endpoint _recv_endpoint;
+diff --git a/host/lib/transport/udp_wsa_zero_copy.cpp b/host/lib/transport/udp_wsa_zero_copy.cpp
+index c3d9976bd..a7645b8e6 100644
+--- a/host/lib/transport/udp_wsa_zero_copy.cpp
++++ b/host/lib/transport/udp_wsa_zero_copy.cpp
+@@ -216,10 +216,10 @@ public:
+         UHD_ASSERT_THROW(_num_send_frames <= WSA_MAXIMUM_WAIT_EVENTS);
+ 
+         // resolve the address
+-        asio::io_service io_service;
+-        asio::ip::udp::resolver resolver(io_service);
+-        asio::ip::udp::resolver::query query(asio::ip::udp::v4(), addr, port);
+-        asio::ip::udp::endpoint receiver_endpoint = *resolver.resolve(query);
++        asio::io_context io_context;
++        asio::ip::udp::resolver resolver(io_context);
++        asio::ip::udp::endpoint receiver_endpoint =
++            *resolver.resolve(asio::ip::udp::v4(), addr, port).begin();
+ 
+         // create the socket
+         _sock_fd =
+diff --git a/host/lib/transport/udp_zero_copy.cpp b/host/lib/transport/udp_zero_copy.cpp
+index 80990330a..906615b49 100644
+--- a/host/lib/transport/udp_zero_copy.cpp
++++ b/host/lib/transport/udp_zero_copy.cpp
+@@ -194,12 +194,12 @@ public:
+ #endif /*CHECK_REG_SEND_THRESH*/
+ 
+         // resolve the address
+-        asio::ip::udp::resolver resolver(_io_service);
+-        asio::ip::udp::resolver::query query(asio::ip::udp::v4(), addr, port);
+-        asio::ip::udp::endpoint receiver_endpoint = *resolver.resolve(query);
++        asio::ip::udp::resolver resolver(_io_context);
++        asio::ip::udp::endpoint receiver_endpoint =
++            *resolver.resolve(asio::ip::udp::v4(), addr, port).begin();
+ 
+         // create, open, and connect the socket
+-        _socket = socket_sptr(new asio::ip::udp::socket(_io_service));
++        _socket = socket_sptr(new asio::ip::udp::socket(_io_context));
+         _socket->open(asio::ip::udp::v4());
+         _socket->connect(receiver_endpoint);
+         _sock_fd = _socket->native_handle();
+@@ -302,7 +302,7 @@ private:
+     size_t _next_recv_buff_index, _next_send_buff_index;
+ 
+     // asio guts -> socket and service
+-    asio::io_service _io_service;
++    asio::io_context _io_context;
+     socket_sptr _socket;
+     int _sock_fd;
+ };
+diff --git a/host/lib/transport/zero_copy_flow_ctrl.cpp b/host/lib/transport/zero_copy_flow_ctrl.cpp
+index 7d1ddd7e0..ae31c71df 100644
+--- a/host/lib/transport/zero_copy_flow_ctrl.cpp
++++ b/host/lib/transport/zero_copy_flow_ctrl.cpp
+@@ -45,7 +45,7 @@ public:
+         }
+     }
+ 
+-    UHD_INLINE sptr get(sptr& mb)
++    sptr get(sptr& mb)
+     {
+         _mb = mb;
+         return make(this, _mb->cast<void*>(), _mb->size());
+@@ -76,7 +76,7 @@ public:
+         }
+     }
+ 
+-    UHD_INLINE sptr get(sptr& mb)
++    sptr get(sptr& mb)
+     {
+         _mb = mb;
+         while (_flow_ctrl and not _flow_ctrl(_mb)) {
+@@ -128,7 +128,7 @@ public:
+      * Receive implementation:
+      * Pop the receive buffer pointer from the underlying transport
+      ******************************************************************/
+-    UHD_INLINE managed_recv_buffer::sptr get_recv_buff(double timeout)
++    managed_recv_buffer::sptr get_recv_buff(double timeout)
+     {
+         managed_recv_buffer::sptr ptr;
+         managed_recv_buffer::sptr buff = _transport->get_recv_buff(timeout);
+@@ -141,12 +141,12 @@ public:
+         return ptr;
+     }
+ 
+-    UHD_INLINE size_t get_num_recv_frames() const
++    size_t get_num_recv_frames() const
+     {
+         return _transport->get_num_recv_frames();
+     }
+ 
+-    UHD_INLINE size_t get_recv_frame_size() const
++    size_t get_recv_frame_size() const
+     {
+         return _transport->get_recv_frame_size();
+     }
+@@ -168,12 +168,12 @@ public:
+         return ptr;
+     }
+ 
+-    UHD_INLINE size_t get_num_send_frames() const
++    size_t get_num_send_frames() const
+     {
+         return _transport->get_num_send_frames();
+     }
+ 
+-    UHD_INLINE size_t get_send_frame_size() const
++    size_t get_send_frame_size() const
+     {
+         return _transport->get_send_frame_size();
+     }
+diff --git a/host/lib/usrp/common/ad9361_driver/ad9361_client.h b/host/lib/usrp/common/ad9361_driver/ad9361_client.h
+index a2343a3db..5dcffd123 100644
+--- a/host/lib/usrp/common/ad9361_driver/ad9361_client.h
++++ b/host/lib/usrp/common/ad9361_driver/ad9361_client.h
+@@ -9,6 +9,7 @@
+ #define INCLUDED_AD9361_CLIENT_H
+ 
+ #include <boost/shared_ptr.hpp>
++#include <cstdint>
+ 
+ namespace uhd { namespace usrp {
+ 
+diff --git a/host/lib/usrp/dboard/magnesium/magnesium_constants.hpp b/host/lib/usrp/dboard/magnesium/magnesium_constants.hpp
+index 9b3bdf800..df9e8b815 100644
+--- a/host/lib/usrp/dboard/magnesium/magnesium_constants.hpp
++++ b/host/lib/usrp/dboard/magnesium/magnesium_constants.hpp
+@@ -9,6 +9,7 @@
+ 
+ #include <uhd/types/ranges.hpp>
+ #include <cstddef>
++#include <cstdint>
+ #include <string>
+ #include <vector>
+ 
+diff --git a/host/lib/usrp/mpmd/mpmd_image_loader.cpp b/host/lib/usrp/mpmd/mpmd_image_loader.cpp
+index d5c7d3da9..501ee0a3f 100644
+--- a/host/lib/usrp/mpmd/mpmd_image_loader.cpp
++++ b/host/lib/usrp/mpmd/mpmd_image_loader.cpp
+@@ -14,7 +14,7 @@
+ #include <uhd/types/eeprom.hpp>
+ #include <uhd/utils/paths.hpp>
+ #include <boost/algorithm/string.hpp>
+-#include <boost/filesystem/convenience.hpp>
++#include <boost/filesystem.hpp>
+ #include <fstream>
+ #include <iterator>
+ #include <sstream>
+@@ -190,7 +190,7 @@ static bool mpmd_image_loader(const image_loader::image_loader_args_t& image_loa
+         // DTS component struct
+         // First, we need to determine the name
+         const std::string base_name =
+-            boost::filesystem::change_extension(fpga_path, "").string();
++            boost::filesystem::path(fpga_path).replace_extension("").string();
+         if (base_name == fpga_path) {
+             const std::string err_msg(
+                 "Can't cut extension from FPGA filename... " + fpga_path);
+diff --git a/host/lib/usrp/n230/n230_eeprom_manager.cpp b/host/lib/usrp/n230/n230_eeprom_manager.cpp
+index 6e054b4e6..a66c7ee63 100644
+--- a/host/lib/usrp/n230/n230_eeprom_manager.cpp
++++ b/host/lib/usrp/n230/n230_eeprom_manager.cpp
+@@ -139,19 +139,19 @@ void n230_eeprom_manager::write_mb_eeprom(const mboard_eeprom_t& eeprom)
+     // Push ethernet info
+     if (_mb_eeprom.has_key("gateway")) {
+         map.gateway = uhd::htonx<uint32_t>(
+-            boost::asio::ip::address_v4::from_string(_mb_eeprom["gateway"]).to_ulong());
++            boost::asio::ip::make_address_v4(_mb_eeprom["gateway"]).to_uint());
+     }
+     for (size_t i = 0; i < N230_MAX_NUM_ETH_PORTS; i++) {
+         const std::string n(1, i + '0');
+         if (_mb_eeprom.has_key("ip-addr" + n)) {
+             map.eth_info[i].ip_addr = uhd::htonx<uint32_t>(
+-                boost::asio::ip::address_v4::from_string(_mb_eeprom["ip-addr" + n])
+-                    .to_ulong());
++                boost::asio::ip::make_address_v4(_mb_eeprom["ip-addr" + n])
++                    .to_uint());
+         }
+         if (_mb_eeprom.has_key("subnet" + n)) {
+             map.eth_info[i].subnet = uhd::htonx<uint32_t>(
+-                boost::asio::ip::address_v4::from_string(_mb_eeprom["subnet" + n])
+-                    .to_ulong());
++                boost::asio::ip::make_address_v4(_mb_eeprom["subnet" + n])
++                    .to_uint());
+         }
+         if (_mb_eeprom.has_key("mac-addr" + n)) {
+             byte_vector_t mac_addr =
+diff --git a/host/lib/usrp/usrp1/mb_eeprom.cpp b/host/lib/usrp/usrp1/mb_eeprom.cpp
+index 756a10395..e5648dd34 100644
+--- a/host/lib/usrp/usrp1/mb_eeprom.cpp
++++ b/host/lib/usrp/usrp1/mb_eeprom.cpp
+@@ -8,6 +8,7 @@
+ #include <uhd/types/byte_vector.hpp>
+ #include <uhd/usrp/mboard_eeprom.hpp>
+ #include <uhdlib/utils/eeprom_utils.hpp>
++#include <boost/asio.hpp>
+ 
+ namespace {
+ const uint8_t USRP1_EEPROM_ADDR = 0x50;
+diff --git a/host/lib/usrp/usrp2/io_impl.cpp b/host/lib/usrp/usrp2/io_impl.cpp
+index 01d5bede3..8c59714f9 100644
+--- a/host/lib/usrp/usrp2/io_impl.cpp
++++ b/host/lib/usrp/usrp2/io_impl.cpp
+@@ -421,12 +421,12 @@ void usrp2_impl::program_stream_dest(
+                              "IPv4 Address: %s, UDP Port: %s")
+                    % args.args["addr"] % args.args["port"];
+ 
+-        asio::io_service io_service;
+-        asio::ip::udp::resolver resolver(io_service);
+-        asio::ip::udp::resolver::query query(
+-            asio::ip::udp::v4(), args.args["addr"], args.args["port"]);
+-        asio::ip::udp::endpoint endpoint = *resolver.resolve(query);
+-        stream_ctrl.ip_addr = uhd::htonx(uint32_t(endpoint.address().to_v4().to_ulong()));
++        asio::io_context io_context;
++        asio::ip::udp::resolver resolver(io_context);
++        asio::ip::udp::endpoint endpoint =
++            *resolver.resolve(asio::ip::udp::v4(), args.args["addr"], args.args["port"])
++                 .begin();
++        stream_ctrl.ip_addr  = uhd::htonx(uint32_t(endpoint.address().to_v4().to_uint()));
+         stream_ctrl.udp_port = uhd::htonx(uint32_t(endpoint.port()));
+ 
+         for (size_t i = 0; i < 3; i++) {
+diff --git a/host/lib/usrp/usrp2/mb_eeprom.cpp b/host/lib/usrp/usrp2/mb_eeprom.cpp
+index 7bfe6159d..2b01c0bf4 100644
+--- a/host/lib/usrp/usrp2/mb_eeprom.cpp
++++ b/host/lib/usrp/usrp2/mb_eeprom.cpp
+@@ -141,8 +141,7 @@ void usrp2_impl::set_mb_eeprom(const std::string& mb, const mboard_eeprom_t& mb_
+ 
+     if (mb_eeprom.has_key("ip-addr")) {
+         byte_vector_t ip_addr_bytes(4);
+-        byte_copy(
+-            boost::asio::ip::address_v4::from_string(mb_eeprom["ip-addr"]).to_bytes(),
++        byte_copy(boost::asio::ip::make_address_v4(mb_eeprom["ip-addr"]).to_bytes(),
+             ip_addr_bytes);
+         iface->write_eeprom(
+             N200_EEPROM_ADDR, offsetof(n200_eeprom_map, ip_addr), ip_addr_bytes);
+@@ -150,8 +149,7 @@ void usrp2_impl::set_mb_eeprom(const std::string& mb, const mboard_eeprom_t& mb_
+ 
+     if (mb_eeprom.has_key("subnet")) {
+         byte_vector_t ip_addr_bytes(4);
+-        byte_copy(
+-            boost::asio::ip::address_v4::from_string(mb_eeprom["subnet"]).to_bytes(),
++        byte_copy(boost::asio::ip::make_address_v4(mb_eeprom["subnet"]).to_bytes(),
+             ip_addr_bytes);
+         iface->write_eeprom(
+             N200_EEPROM_ADDR, offsetof(n200_eeprom_map, subnet), ip_addr_bytes);
+@@ -159,8 +157,7 @@ void usrp2_impl::set_mb_eeprom(const std::string& mb, const mboard_eeprom_t& mb_
+ 
+     if (mb_eeprom.has_key("gateway")) {
+         byte_vector_t ip_addr_bytes(4);
+-        byte_copy(
+-            boost::asio::ip::address_v4::from_string(mb_eeprom["gateway"]).to_bytes(),
++        byte_copy(boost::asio::ip::make_address_v4(mb_eeprom["gateway"]).to_bytes(),
+             ip_addr_bytes);
+         iface->write_eeprom(
+             N200_EEPROM_ADDR, offsetof(n200_eeprom_map, gateway), ip_addr_bytes);
+diff --git a/host/lib/usrp/x300/x300_image_loader.cpp b/host/lib/usrp/x300/x300_image_loader.cpp
+index c8690465b..c0349db76 100644
+--- a/host/lib/usrp/x300/x300_image_loader.cpp
++++ b/host/lib/usrp/x300/x300_image_loader.cpp
+@@ -138,8 +138,8 @@ static void x300_validate_image(x300_session_t& session)
+             boost::format("Could not find image at path \"%s\".") % session.filepath));
+     }
+ 
+-    std::string extension = fs::extension(session.filepath);
+-    session.lvbitx        = (extension == ".lvbitx");
++    const std::string extension = fs::path(session.filepath).extension().string();
++    session.lvbitx              = (extension == ".lvbitx");
+ 
+     if (session.lvbitx) {
+         extract_from_lvbitx(session);
+diff --git a/host/lib/usrp/x300/x300_mb_eeprom.cpp b/host/lib/usrp/x300/x300_mb_eeprom.cpp
+index 54505a43d..217bb0898 100644
+--- a/host/lib/usrp/x300/x300_mb_eeprom.cpp
++++ b/host/lib/usrp/x300/x300_mb_eeprom.cpp
+@@ -8,6 +8,7 @@
+ #include <uhd/types/serial.hpp>
+ #include <uhd/usrp/mboard_eeprom.hpp>
+ #include <uhdlib/utils/eeprom_utils.hpp>
++#include <boost/asio.hpp>
+ 
+ namespace {
+ const uint8_t X300_EEPROM_ADDR = 0x50;
+@@ -121,10 +122,22 @@ void uhd::usrp::x300::set_mb_eeprom(
+         "ip-addr0", "ip-addr1", "ip-addr2", "ip-addr3"};
+ 
+     // make sure there are no duplicate values
+-    if (check_for_duplicates<uhd::mac_addr_t>(
+-            "X300", mb_eeprom, curr_eeprom, "MAC address", mac_keys)
+-        or check_for_duplicates<boost::asio::ip::address_v4>(
+-               "X300", mb_eeprom, curr_eeprom, "IP address", ip_keys)) {
++    if (check_for_duplicates("X300",
++            mb_eeprom,
++            curr_eeprom,
++            "MAC address",
++            mac_keys,
++            [](const std::string& str) {
++                return mac_addr_t::from_string(str).to_string();
++            })
++        or check_for_duplicates("X300",
++            mb_eeprom,
++            curr_eeprom,
++            "IP address",
++            ip_keys,
++            [](const std::string& str) {
++                return boost::asio::ip::make_address(str).to_string();
++            })) {
+         throw uhd::value_error(
+             "Duplicate values not permitted - write to EEPROM aborted");
+     }
+@@ -160,8 +173,7 @@ void uhd::usrp::x300::set_mb_eeprom(
+     // store the ip addresses
+     byte_vector_t ip_addr_bytes(4);
+     if (mb_eeprom.has_key("gateway")) {
+-        byte_copy(
+-            boost::asio::ip::address_v4::from_string(mb_eeprom["gateway"]).to_bytes(),
++        byte_copy(boost::asio::ip::make_address_v4(mb_eeprom["gateway"]).to_bytes(),
+             ip_addr_bytes);
+         iface->write_eeprom(
+             X300_EEPROM_ADDR, offsetof(x300_eeprom_map, gateway), ip_addr_bytes);
+@@ -169,8 +181,8 @@ void uhd::usrp::x300::set_mb_eeprom(
+     for (size_t i = 0; i < 4; i++) {
+         const std::string n(1, char(i) + '0');
+         if (mb_eeprom.has_key("ip-addr" + n)) {
+-            byte_copy(boost::asio::ip::address_v4::from_string(mb_eeprom["ip-addr" + n])
+-                          .to_bytes(),
++            byte_copy(
++                boost::asio::ip::make_address_v4(mb_eeprom["ip-addr" + n]).to_bytes(),
+                 ip_addr_bytes);
+             iface->write_eeprom(X300_EEPROM_ADDR,
+                 offsetof(x300_eeprom_map, ip_addr) + (i * 4),
+@@ -178,8 +190,8 @@ void uhd::usrp::x300::set_mb_eeprom(
+         }
+ 
+         if (mb_eeprom.has_key("subnet" + n)) {
+-            byte_copy(boost::asio::ip::address_v4::from_string(mb_eeprom["subnet" + n])
+-                          .to_bytes(),
++            byte_copy(
++                boost::asio::ip::make_address_v4(mb_eeprom["subnet" + n]).to_bytes(),
+                 ip_addr_bytes);
+             iface->write_eeprom(X300_EEPROM_ADDR,
+                 offsetof(x300_eeprom_map, subnet) + (i * 4),
+diff --git a/host/lib/usrp_clock/octoclock/octoclock_eeprom.cpp b/host/lib/usrp_clock/octoclock/octoclock_eeprom.cpp
+index ad6d9c7db..b545cb7a9 100644
+--- a/host/lib/usrp_clock/octoclock/octoclock_eeprom.cpp
++++ b/host/lib/usrp_clock/octoclock/octoclock_eeprom.cpp
+@@ -100,7 +100,7 @@ void octoclock_eeprom_t::_store() const
+     // IP address
+     if ((*this).has_key("ip-addr")) {
+         ip_v4::bytes_type ip_addr_bytes =
+-            ip_v4::from_string((*this)["ip-addr"]).to_bytes();
++            boost::asio::ip::make_address_v4((*this)["ip-addr"]).to_bytes();
+         memcpy(&eeprom_out->ip_addr, &ip_addr_bytes, 4);
+         eeprom_out->ip_addr = uhd::htonx<uint32_t>(eeprom_out->ip_addr);
+     }
+@@ -108,7 +108,7 @@ void octoclock_eeprom_t::_store() const
+     // Default router
+     if ((*this).has_key("gateway")) {
+         ip_v4::bytes_type dr_addr_bytes =
+-            ip_v4::from_string((*this)["gateway"]).to_bytes();
++            boost::asio::ip::make_address_v4((*this)["gateway"]).to_bytes();
+         memcpy(&eeprom_out->dr_addr, &dr_addr_bytes, 4);
+         eeprom_out->dr_addr = uhd::htonx<uint32_t>(eeprom_out->dr_addr);
+     }
+@@ -116,7 +116,7 @@ void octoclock_eeprom_t::_store() const
+     // Netmask
+     if ((*this).has_key("netmask")) {
+         ip_v4::bytes_type netmask_bytes =
+-            ip_v4::from_string((*this)["netmask"]).to_bytes();
++            boost::asio::ip::make_address_v4((*this)["netmask"]).to_bytes();
+         memcpy(&eeprom_out->netmask, &netmask_bytes, 4);
+         eeprom_out->netmask = uhd::htonx<uint32_t>(eeprom_out->netmask);
+     }
+diff --git a/host/lib/usrp_clock/octoclock/octoclock_image_loader.cpp b/host/lib/usrp_clock/octoclock/octoclock_image_loader.cpp
+index c588404aa..1647ca213 100644
+--- a/host/lib/usrp_clock/octoclock/octoclock_image_loader.cpp
++++ b/host/lib/usrp_clock/octoclock/octoclock_image_loader.cpp
+@@ -95,7 +95,7 @@ static void octoclock_validate_firmware_image(octoclock_session_t& session)
+                                      % session.image_filepath));
+     }
+ 
+-    std::string extension = fs::extension(session.image_filepath);
++    const std::string extension = fs::path(session.image_filepath).extension().string();
+     if (extension == ".bin") {
+         octoclock_read_bin(session);
+     } else if (extension == ".hex") {
+diff --git a/host/tests/eeprom_utils_test.cpp b/host/tests/eeprom_utils_test.cpp
+index 728b4b8b6..57d107a17 100644
+--- a/host/tests/eeprom_utils_test.cpp
++++ b/host/tests/eeprom_utils_test.cpp
+@@ -44,13 +44,37 @@ BOOST_AUTO_TEST_CASE(test_eeprom_duplicate_check)
+         map_list_of("0", "b")("1", "B");
+     const std::vector<std::string> keys = {"0", "1", "2"};
+ 
+-    BOOST_CHECK_EQUAL(check_for_duplicates<upper_case_char>(
+-                          "TEST", new_eeprom_no_dups, curr_eeprom, "Test Value", keys),
++    BOOST_CHECK_EQUAL(check_for_duplicates("TEST",
++                          new_eeprom_no_dups,
++                          curr_eeprom,
++                          "Test Value",
++                          keys,
++                          [](const std::string& str) {
++                              return upper_case_char::from_string(str).to_string();
++                          }),
+         false);
+-    BOOST_CHECK(check_for_duplicates<upper_case_char>(
+-        "TEST", new_eeprom_dups_in_curr, curr_eeprom, "Test Value", keys));
+-    BOOST_CHECK(check_for_duplicates<upper_case_char>(
+-        "TEST", new_eeprom_dups_in_new, curr_eeprom, "Test Value", keys));
+-    BOOST_CHECK(check_for_duplicates<upper_case_char>(
+-        "TEST", new_eeprom_dups_in_both, curr_eeprom, "Test Value", keys));
++    BOOST_CHECK(check_for_duplicates("TEST",
++        new_eeprom_dups_in_curr,
++        curr_eeprom,
++        "Test Value",
++        keys,
++        [](const std::string& str) {
++            return upper_case_char::from_string(str).to_string();
++        }));
++    BOOST_CHECK(check_for_duplicates("TEST",
++        new_eeprom_dups_in_new,
++        curr_eeprom,
++        "Test Value",
++        keys,
++        [](const std::string& str) {
++            return upper_case_char::from_string(str).to_string();
++        }));
++    BOOST_CHECK(check_for_duplicates("TEST",
++        new_eeprom_dups_in_both,
++        curr_eeprom,
++        "Test Value",
++        keys,
++        [](const std::string& str) {
++            return upper_case_char::from_string(str).to_string();
++        }));
+ }
+diff --git a/host/uhd.pc.in b/host/uhd.pc.in
+index 7ccd3e913..7ef3b7ebd 100644
+--- a/host/uhd.pc.in
++++ b/host/uhd.pc.in
+@@ -11,5 +11,5 @@ Requires:
+ Requires.private: @UHD_PC_REQUIRES@
+ Conflicts:
+ Cflags: -I${includedir} @UHD_PC_CFLAGS@
+-Libs: -L${libdir} -luhd -lboost_system
++Libs: -L${libdir} -luhd
+ Libs.private: @UHD_PC_LIBS@

@@ -1,0 +1,34 @@
+From 9b81ee4dfa2e27eb5161240d1fb38bdbb3439aa2 Mon Sep 17 00:00:00 2001
+From: michael-west <michael.west@ettus.com>
+Date: Thu, 15 Apr 2021 23:10:54 -0700
+Subject: [PATCH 120/145] N320: Fix available antennas
+
+Available antennas for TX and RX were swapped.
+
+Signed-off-by: michael-west <michael.west@ettus.com>
+---
+ host/lib/usrp/dboard/rhodium/rhodium_radio_control.cpp | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/host/lib/usrp/dboard/rhodium/rhodium_radio_control.cpp b/host/lib/usrp/dboard/rhodium/rhodium_radio_control.cpp
+index ab1365a59..5ac0a35cf 100644
+--- a/host/lib/usrp/dboard/rhodium/rhodium_radio_control.cpp
++++ b/host/lib/usrp/dboard/rhodium/rhodium_radio_control.cpp
+@@ -532,12 +532,12 @@ bool rhodium_radio_control_impl::_get_timed_command_enabled() const
+ 
+ std::vector<std::string> rhodium_radio_control_impl::get_tx_antennas(const size_t) const
+ {
+-    return RHODIUM_RX_ANTENNAS;
++    return RHODIUM_TX_ANTENNAS;
+ }
+ 
+ std::vector<std::string> rhodium_radio_control_impl::get_rx_antennas(const size_t) const
+ {
+-    return RHODIUM_TX_ANTENNAS;
++    return RHODIUM_RX_ANTENNAS;
+ }
+ 
+ uhd::freq_range_t rhodium_radio_control_impl::get_tx_frequency_range(const size_t) const
+-- 
+2.30.2
+

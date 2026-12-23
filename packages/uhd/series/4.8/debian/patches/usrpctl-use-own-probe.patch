@@ -1,0 +1,39 @@
+Description: usrpctl: run the uhd_usrp_probe of the same UHD version
+ usrpctl started the first uhd_usrp_probe in PATH, which can belong to a
+ different UHD version, or does not exist.
+Author: UHD packaging <179685410+ghykk@users.noreply.github.com>
+Forwarded: no
+Last-Update: 2026-12-23
+---
+
+diff --git a/host/python/uhd/usrpctl/commands/probe.py b/host/python/uhd/usrpctl/commands/probe.py
+index 486844a..b0474ae 100644
+--- a/host/python/uhd/usrpctl/commands/probe.py
++++ b/host/python/uhd/usrpctl/commands/probe.py
+@@ -4,8 +4,19 @@ Copyright (c) 2022 Ettus Research, A National Instruments Brand
+ SPDX-License-Identifier: GPL-3.0-or-later
+ """
+ 
++import os
++import sys
++
+ from .command import BaseCommand
+ 
++def _find_probe():
++    """
++    Return the uhd_usrp_probe next to the running usrpctl. The one in PATH can
++    belong to a different UHD version.
++    """
++    probe = os.path.join(os.path.dirname(os.path.realpath(sys.argv[0])), "uhd_usrp_probe")
++    return probe if os.path.isfile(probe) else "uhd_usrp_probe"
++
+ class ProbeCommand(BaseCommand):
+     """
+     Command that uses uhd_usrp_probe to query device properties.
+@@ -27,5 +38,5 @@ class ProbeCommand(BaseCommand):
+         probe the device
+         """
+         yield from self._external_process(
+-                ["uhd_usrp_probe", f"--args={usrp.to_string()}"] +
++                [_find_probe(), f"--args={usrp.to_string()}"] +
+                 self._to_arg_list(args))

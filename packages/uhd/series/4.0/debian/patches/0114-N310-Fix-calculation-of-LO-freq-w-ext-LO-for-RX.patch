@@ -1,0 +1,30 @@
+From 8d1f8344516d95a51b83d8221ee480d32ffc9446 Mon Sep 17 00:00:00 2001
+From: michael-west <michael.west@ettus.com>
+Date: Wed, 7 Apr 2021 10:54:57 -0700
+Subject: [PATCH 114/145] N310: Fix calculation of LO freq w/ext LO for RX
+
+A typo was causing an issue with order of precedence in the calculation
+of the LO frequency when using an external LO for RX on the N310.
+
+Signed-off-by: michael-west <michael.west@ettus.com>
+---
+ host/lib/usrp/dboard/magnesium/magnesium_radio_control.cpp | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/host/lib/usrp/dboard/magnesium/magnesium_radio_control.cpp b/host/lib/usrp/dboard/magnesium/magnesium_radio_control.cpp
+index 5eb0f63a5..c7a0cf60f 100644
+--- a/host/lib/usrp/dboard/magnesium/magnesium_radio_control.cpp
++++ b/host/lib/usrp/dboard/magnesium/magnesium_radio_control.cpp
+@@ -329,7 +329,8 @@ double magnesium_radio_control_impl::set_rx_frequency(
+         _lo_disable(_rx_lo);
+     }
+     // external LO required to tune at 2xdesired_frequency.
+-    const double lo1_freq = (ad9371_source == "internal" ? 1 : 2) * coerced_if_freq + freq;
++    const double lo1_freq =
++        (ad9371_source == "internal" ? 1 : 2) * (coerced_if_freq + freq);
+ 
+     this->_set_rx_lo_freq(ad9371_source, MAGNESIUM_LO1, lo1_freq, chan);
+ 
+-- 
+2.30.2
+

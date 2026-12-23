@@ -1,0 +1,35 @@
+From 0d4a06dae3c1a7f91e4ecf278bf862bad9d0388f Mon Sep 17 00:00:00 2001
+From: Aaron Rossetto <aaron.rossetto@ni.com>
+Date: Thu, 14 Jan 2021 10:59:12 -0600
+Subject: [PATCH 067/145] tests: Add lib/ to LD_LIBRARY_PATH for pytests
+
+This commit sets the LD_LIBRARY_PATH environment variable when invoking
+pytests to ensure that Python tests that use bindings to UHD in
+libpyuhd.so can link to new symbols in libuhd.so without the need to
+have UHD installed.
+---
+ host/cmake/Modules/UHDUnitTest.cmake | 10 ++++++++--
+ 1 file changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/host/cmake/Modules/UHDUnitTest.cmake b/host/cmake/Modules/UHDUnitTest.cmake
+index 340279b9b..519be9ca0 100644
+--- a/host/cmake/Modules/UHDUnitTest.cmake
++++ b/host/cmake/Modules/UHDUnitTest.cmake
+@@ -130,6 +130,12 @@ function(UHD_ADD_PYTEST test_name)
+             WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/python"
+         )
+     endif(ENABLE_QEMU_UNITTESTS)
+-    set_tests_properties(${test_name} PROPERTIES
+-        ENVIRONMENT PYTHONPATH=${CMAKE_SOURCE_DIR}/tests/common)
++    # Include ${CMAKE_BINARY_DIR}/utils/ for testing the python utils
++    if(APPLE)
++        set_tests_properties(${test_name} PROPERTIES
++            ENVIRONMENT "DYLD_LIBRARY_PATH=${CMAKE_BINARY_DIR}/lib/;PYTHONPATH=${CMAKE_SOURCE_DIR}/tests/common:${CMAKE_BINARY_DIR}/utils/")
++    else()
++        set_tests_properties(${test_name} PROPERTIES
++            ENVIRONMENT "LD_LIBRARY_PATH=${CMAKE_BINARY_DIR}/lib/;PYTHONPATH=${CMAKE_SOURCE_DIR}/tests/common:${CMAKE_BINARY_DIR}/utils/")
++    endif()
+ endfunction(UHD_ADD_PYTEST)
+-- 
+2.30.2
+

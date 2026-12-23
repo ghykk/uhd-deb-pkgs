@@ -3,6 +3,9 @@
 Debian packages of the [USRP Hardware Driver](https://github.com/EttusResearch/uhd)
 (UHD) that can be installed side by side, for amd64 and arm64.
 
+There are packages of 3.15 LTS and of each version from 4.0 to 4.11, with its latest
+patch release. For 3.15, this is the last commit of its LTS branch.
+
 Each version of UHD has its own directory, such as `/opt/uhd/4.11`, and its own
 packages. `/opt/uhd/current` points to one of them. Debian's own UHD in `/usr` is
 not touched, and packages that depend on it, such as GNU Radio, keep using it.
@@ -14,7 +17,7 @@ not touched, and packages that depend on it, such as GNU Radio, keep using it.
 | `uhd-toolkit` | Nothing itself, depends on the newest `uhd-toolkit-X.Y` |
 | `uhd-toolkit-X.Y` | Nothing itself, depends on the packages of UHD X.Y that most users need |
 | `libuhd-X.Y`, `uhd-tools-X.Y`, `uhd-dev-X.Y`, `python3-uhd-X.Y` | Library, tools and examples, headers and CMake files, Python module |
-| `uhd-rfnoc-dev-X.Y` | HDL sources to build FPGA images |
+| `uhd-rfnoc-dev-X.Y` | HDL sources to build FPGA images, from 4.9 |
 | `uhd-images-X.Y` | Firmware and FPGA images |
 | `uhd-images-cpld-X.Y` | CPLD images |
 | `uhd-images-mender-FAMILY-X.Y` | Mender images, which update the file system of the radios with an ARM processor. `FAMILY` is `e3xx`, `n3xx` or `x4xx` |
@@ -55,7 +58,9 @@ tools/build-package                   puts these together and builds them
 ```
 
 In the templates and their file names, `@SERIES@` stands for the version, such
-as `4.11`. The UHD source is not in this repository. Changes to it are
+as `4.11`. Lines between `@SINCE 4.9@` and `@END@` are only for version 4.9 and
+later, and lines between `@BEFORE 4.9@` and `@END@` only for earlier versions. The
+UHD source is not in this repository. Changes to it are
 [DEP-3](https://dep-team.pages.debian.net/deps/dep3/) patches in `debian/patches`.
 
 ## Building
@@ -93,9 +98,19 @@ Only run this on a disposable machine or container, because it installs packages
 3. For the images, create `packages/uhd-images/series/X.Y/debian/changelog`, and run
    `tools/images-orig --update packages/uhd-images/series/X.Y/images.lock MANIFEST`
    with `images/manifest.txt` of that release.
-4. Add the version to the workflows in `.github/workflows`.
-5. In `packages/uhd-defaults`, add the pinning packages. For a new latest version,
-   also update `uhd-toolkit`, the changelog version and the files of `uhd-common`.
+4. Add the version to `.github/workflows/images.yml`.
+5. For a new latest version, update `uhd-toolkit`, the changelog version and the
+   files of `uhd-common` in `packages/uhd-defaults`, add the pinning packages, and
+   change the version in the `system` job of `.github/workflows/build.yml`.
+
+The pinning packages select a version of `uhd-toolkit`, so there are none for the
+versions that `uhd-toolkit` never installed. `uhd-toolkit-4.8`, for example, stays
+at 4.8 without them.
+
+For a pull request, GitHub Actions builds the versions whose folder changed, and
+the newest version after other changes. A merge only builds the newest version. To
+build all of them, for example after a change of the templates, run the workflow
+"Build packages" by hand. A release always builds and tests its own version.
 
 ## Releasing
 

@@ -1,0 +1,29 @@
+Description: Fix scripts for current versions of NumPy and PyYAML
+ NumPy 1.24 removed numpy.int, and yaml.load() needs a loader since PyYAML 6.
+Author: UHD packaging <179685410+ghykk@users.noreply.github.com>
+Forwarded: no
+Last-Update: 2026-12-22
+---
+
+--- a/host/examples/python/curses_fft.py
++++ b/host/examples/python/curses_fft.py
+@@ -127,7 +127,7 @@
+             bins = psd(width, samples[args.channel][0:width])
+ 
+             for i in range(y_axis_width, width):
+-                vertical_slot = clip(height, 0, np.int(bins[i] / db_step))
++                vertical_slot = clip(height, 0, int(bins[i] / db_step))
+                 try:
+                     for j in range(vertical_slot, height):
+                         screen.addch(j, i, '*')
+--- a/host/utils/rfnoc_image_builder.py
++++ b/host/utils/rfnoc_image_builder.py
+@@ -138,7 +138,7 @@
+             image_core_name = device
+         return config, args.yaml_config, device, image_core_name, target
+     with open(args.grc_config) as grc_file:
+-        config = yaml.load(grc_file)
++        config = yaml.safe_load(grc_file)
+         logging.info("Converting GNU Radio Companion file to image builder format")
+         config = image_builder.convert_to_image_config(config, args.grc_blocks)
+         image_core_name = args.device if args.image_core_name is None else args.image_core_name
