@@ -9,6 +9,7 @@ uhd-4.8 (4.8.0.0-1) unstable; urgency=medium
     - images-downloader-confirm-packaged.patch
     - python-compatibility.patch
     - usrpctl-use-own-probe.patch
+    - usrpctl-reset-without-msgpackrpc.patch
     - newer-boost-and-gcc.patch
     - chdr-ctrl-xport-make-out-of-header.patch
 

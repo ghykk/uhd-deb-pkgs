@@ -226,6 +226,10 @@ class BuildPackageTest(TemporaryDirectoryTest):
             "BEFORE 1.0": False,
             "BEFORE 1.1": True,
             "BEFORE 2.0": True,
+            "SINCE 0.9 BEFORE 1.1": True,
+            "SINCE 1.0 BEFORE 2.0": True,
+            "SINCE 0.8 BEFORE 1.0": False,
+            "SINCE 1.1 BEFORE 2.0": False,
         }.items():
             with self.subTest(condition):
                 self.assertEqual(
@@ -234,7 +238,7 @@ class BuildPackageTest(TemporaryDirectoryTest):
                 )
 
     def test_rejects_invalid_conditions(self):
-        for text in "@SINCE 1.0@\n", "@END@\n", "@SINCE 1@\n@END@\n", "@SINCE 1.0@\n" * 2 + "@END@\n":
+        for text in "@SINCE 1.0@\n", "@END@\n", "@SINCE 1@\n@END@\n", "@BEFORE 1.0 SINCE 0.9@\n@END@\n", "@SINCE 1.0@\n" * 2 + "@END@\n":
             with self.subTest(text):
                 (self.directory / "packages/demo/debian/rules").write_text(text)
                 self.assertNotEqual(self.prepare().returncode, 0)

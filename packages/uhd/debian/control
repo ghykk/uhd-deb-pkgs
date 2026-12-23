@@ -128,6 +128,9 @@ Depends: libuhd-@SERIES@ (= ${binary:Version}),
          python3-grpcio,
 @END@
          python3-mako,
+@SINCE 4.5 BEFORE 4.11@
+         python3-msgpack,
+@END@
          python3-requests,
          python3-ruamel.yaml,
 @BEFORE 4.8@
