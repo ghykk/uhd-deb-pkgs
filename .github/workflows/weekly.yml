@@ -1,0 +1,169 @@
+name: Weekly check
+
+# Opens a pull request for each new release of UHD, and tests the published packages on
+# the current forky. If anything here fails, there is an issue for it.
+on:
+  schedule:
+    - cron: "23 1 * * 1"
+  workflow_dispatch:
+  # Only a check of this workflow. It does not open pull requests or issues.
+  pull_request:
+    paths: [.github/workflows/weekly.yml, tools/new-version]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+jobs:
+  new-version:
+    name: Look for new versions of UHD
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: list
+        run: |
+          tools/new-version list > versions
+          cat versions
+          echo "versions=$(xargs < versions)" >> "$GITHUB_OUTPUT"
+      - name: Open pull requests
+        # This needs the setting "Allow GitHub Actions to create and approve pull
+        # requests" of the repository.
+        if: github.event_name != 'pull_request'
+        env:
+          VERSIONS: ${{ steps.list.outputs.versions }}
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for version in $VERSIONS; do
+            branch=new-version/$version
+            # Also closed ones, because then nobody wants this version.
+            pulls=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=all&head=$GITHUB_REPOSITORY_OWNER:$branch" --jq length)
+            if [ "$pulls" != 0 ]; then
+              echo "There is a pull request for $version already"
+              continue
+            fi
+            git checkout -B "$branch" "$GITHUB_SHA"
+            tools/new-version add "$version" > "$RUNNER_TEMP/description.md"
+            git add packages README.md
+            git commit -m "Package UHD $version"
+            # The branch can exist if a previous run failed after this.
+            git push --force origin "$branch"
+            gh pr create --base "$BASE" --head "$branch" --title "Package UHD $version" \
+              --body-file "$RUNNER_TEMP/description.md"
+          done
+
+  published:
+    name: List published packages
+    runs-on: ubuntu-24.04
+    outputs:
+      packages: ${{ steps.list.outputs.packages }}
+      defaults: ${{ steps.list.outputs.defaults }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - id: list
+        # The newest release of each source package. The images do not depend on
+        # anything in Debian.
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft | not) | .tag_name' > tags
+          sort -V tags | awk -F / '{ newest[$1] = $0 } END { for (source in newest) print newest[source] }' | sort -V > newest
+          packages=$(jq -cRn '[inputs | capture("^(?<tag>uhd-(?<series>[0-9.]+)/.*)")]' newest)
+          echo "packages=$packages" | tee -a "$GITHUB_OUTPUT"
+          echo "defaults=$(grep '^uhd-defaults/' newest)" | tee -a "$GITHUB_OUTPUT"
+          if [ "$packages" = '[]' ]; then echo "::notice::There are no published packages to test"; fi
+
+  forky:
+    name: Test published uhd ${{ matrix.package.series }} (forky, ${{ matrix.arch }})
+    needs: published
+    if: needs.published.outputs.packages != '[]'
+    strategy:
+      fail-fast: false
+      # Leave runners for other workflows.
+      max-parallel: 8
+      matrix:
+        package: ${{ fromJSON(needs.published.outputs.packages) }}
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    container: debian:forky
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      GH_TOKEN: ${{ github.token }}
+      SERIES: ${{ matrix.package.series }}
+      ARCH: ${{ matrix.arch }}
+      TAG: ${{ matrix.package.tag }}
+      DEFAULTS: ${{ needs.published.outputs.defaults }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install test tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends autopkgtest ca-certificates curl dpkg-dev gh
+      - name: Download the packages
+        run: |
+          download() { gh release download --repo "$GITHUB_REPOSITORY" --dir published "$@"; }
+          download "$TAG" --pattern "forky_*_$ARCH.deb" --pattern "forky_*_source.tar"
+          download "${DEFAULTS:?uhd-common is not published}" --pattern "forky_uhd-common_*_all.deb"
+          # The wheels exist since 4.8.
+          if dpkg --compare-versions "$SERIES" ge 4.8; then download "$TAG" --pattern "*.whl"; fi
+          rm -f published/*-dbgsym_*
+          for file in published/forky_*; do mv "$file" "published/${file#published/forky_}"; done
+          ls -l published
+          mkdir source
+          tar -xf published/*_source.tar -C source
+          # With the tests that belong to these packages
+          dpkg-source -x source/*.dsc source/uhd
+      - name: Test installed packages
+        run: autopkgtest published/*.deb source/uhd/ -- null
+      - if: ${{ !cancelled() && hashFiles('published/*.whl') != '' }}
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Test the wheels
+        if: ${{ !cancelled() && hashFiles('published/*.whl') != '' }}
+        run: |
+          apt-get install -y --no-install-recommends ./published/uhd-common_*.deb "./published/libuhd-${SERIES}_"*.deb
+          tools/test-wheels "$SERIES" published 3.13
+
+  report:
+    name: Report the result
+    needs: [new-version, published, forky]
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: The weekly check fails
+      NEW_VERSION: ${{ needs.new-version.result }}
+      PUBLISHED: ${{ needs.published.result }}
+      FORKY: ${{ needs.forky.result }}
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open, update or close the issue
+        run: |
+          issue=$(gh issue list --state open --author "app/github-actions" --json number,title \
+            --jq 'map(select(.title == env.TITLE))[0].number // empty')
+          {
+            if [ "$NEW_VERSION" = failure ]; then echo "- Opening a pull request for a new version of UHD failed."; fi
+            if [ "$PUBLISHED" = failure ]; then echo "- Listing the published packages failed."; fi
+            if [ "$FORKY" = failure ]; then echo "- Published packages do not work on the current forky. They may need to be built again."; fi
+          } > problems
+          if [ -s problems ]; then
+            { cat problems; echo; echo "See the [log]($RUN)."; } > body
+            if [ -n "$issue" ]; then
+              gh issue comment "$issue" --body-file body
+            else
+              gh issue create --title "$TITLE" --body-file body
+            fi
+          elif [ -n "$issue" ]; then
+            gh issue close "$issue" --comment "The [last check]($RUN) passed."
+          fi

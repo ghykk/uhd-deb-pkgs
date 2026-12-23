@@ -1,0 +1,233 @@
+#!/usr/bin/python3
+"""Find new versions of UHD, and add them to packages/. Used by weekly.yml.
+
+Usage: new-version list
+           Print the releases of UHD that are newer than the packaged ones, one per
+           line. These are patch releases of a packaged version X.Y, and versions
+           that are newer than all packaged ones. Release candidates are ignored.
+       new-version add VERSION
+           Create or update the files for a release such as 4.12.0.0, starting from
+           the closest older version. This downloads the source, and the Mender
+           images to get their checksums. Print a description for the pull request,
+           which also names what needs work by hand.
+"""
+
+import datetime
+import email.utils
+import hashlib
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+TOP = pathlib.Path(__file__).resolve().parent.parent
+UPSTREAM = "https://github.com/EttusResearch/uhd"
+ARCHIVE = UPSTREAM + "/archive/refs/tags/v{}.tar.gz"
+
+
+def number(version):
+    return tuple(int(part) for part in version.split("."))
+
+
+def series_of(version):
+    return ".".join(version.split(".")[:2])
+
+
+def packaged_version(changelog):
+    """Return the version of UHD in a changelog, such as 4.11.0.0 for 4.11.0.0+1-2."""
+    return re.match(r"\S+ \(([\d.]+)", changelog.read_text())[1]
+
+
+def packaged_versions():
+    """Return the packaged version of each series."""
+    series = (TOP / "packages/uhd/series").iterdir()
+    return {path.name: packaged_version(path / "debian/changelog") for path in series}
+
+
+def new_versions(tags, packaged):
+    """Return the latest release of each series that is not packaged yet."""
+    latest = {}
+    for tag in tags:
+        if match := re.fullmatch(r"v(\d+\.\d+\.\d+\.\d+)", tag):
+            series = series_of(match[1])
+            latest[series] = max(latest.get(series, match[1]), match[1], key=number)
+    newest = max(packaged, key=number)
+
+    def is_new(series, version):
+        if series in packaged:
+            return number(version) > number(packaged[series])
+        return number(series) > number(newest)
+
+    return sorted((version for series, version in latest.items() if is_new(series, version)), key=number)
+
+
+def upstream_tags():
+    command = ["git", "ls-remote", "--tags", "--refs", UPSTREAM, "v*"]
+    output = subprocess.run(command, check=True, stdout=subprocess.PIPE, text=True).stdout
+    return [line.split("refs/tags/")[1] for line in output.splitlines()]
+
+
+def add_changelog(changelog, source, version, *changes):
+    maintainer = re.search(r"^ -- (.*?>)", changelog.read_text(), re.M) if changelog.exists() else None
+    if not maintainer:
+        maintainer = re.search(r"^Maintainer: (.*)", (TOP / "packages/uhd/debian/control").read_text(), re.M)
+    date = email.utils.format_datetime(datetime.datetime.now(datetime.timezone.utc))
+    entry = f"{source} ({version}) unstable; urgency=medium\n\n"
+    entry += "".join(f"  * {change}\n" for change in changes)
+    entry += f"\n -- {maintainer[1]}  {date}\n"
+    older = "\n" + changelog.read_text() if changelog.exists() else ""
+    changelog.write_text(entry + older)
+
+
+def add_series(package, version, *changes):
+    """Create or update packages/PACKAGE/series/X.Y, except for the upstream files."""
+    series = series_of(version)
+    directory = TOP / "packages" / package / "series" / series
+    if not directory.exists():
+        older = [path for path in directory.parent.iterdir() if number(path.name) < number(series)]
+        closest = max(older, key=lambda path: number(path.name))
+        shutil.copytree(closest / "debian", directory / "debian", ignore=shutil.ignore_patterns("changelog"))
+    add_changelog(directory / "debian/changelog", f"{package}-{series}", f"{version}-1", *changes)
+    return directory
+
+
+def check_patches(source, patches):
+    """Apply the patches as strictly as dpkg-source, and describe those that do not fit."""
+    series = patches / "series"
+    problems = []
+    for name in series.read_text().split() if series.exists() else []:
+        command = ["patch", "-d", source, "-p1", "-F0", "-t", "-s", "-i", patches / name]
+        if subprocess.run([*command, "-N", "--dry-run"], stdout=sys.stderr).returncode == 0:
+            subprocess.run([*command, "-N"], check=True, stdout=sys.stderr)
+        elif subprocess.run([*command, "-R", "--dry-run"], stdout=sys.stderr).returncode == 0:
+            problems.append(f"UHD has the change of the patch `{name}` now. Remove the patch.")
+        else:
+            earlier = ", maybe only because an earlier one does not" if problems else ""
+            problems.append(f"The patch `{name}` does not apply{earlier}. Update it.")
+    return problems
+
+
+def rules(path):
+    return {line.strip() for line in path.read_text().splitlines() if line.strip() and line[0] != "#"}
+
+
+def update_defaults(version):
+    """Let uhd-toolkit install this version, and add the pinning packages for it."""
+    defaults = TOP / "packages/uhd-defaults"
+    debian = defaults / "debian"
+    series = series_of(version)
+    old_version = packaged_version(debian / "changelog")
+    old_series = series_of(old_version)
+
+    def replace(text):
+        text = re.sub(rf"\b{re.escape(old_version)}\b", version, text)
+        return re.sub(rf"\b{re.escape(old_series)}\b(?!\.\d)", series, text)
+
+    names = [f"uhd-pinning-{old_version}"]
+    if series != old_series:
+        names.insert(0, f"uhd-pinning-{old_series}")
+    for name in names:
+        for path in (defaults / "pinning" / name, *(debian / f"{name}.{kind}" for kind in ("install", "postinst", "postrm"))):
+            new = path.with_name(replace(path.name))
+            new.write_text(replace(path.read_text()))
+            new.chmod(path.stat().st_mode)
+
+    stanzas = (debian / "control").read_text().rstrip("\n").split("\n\n")
+    added = [replace(stanza) for stanza in stanzas if stanza.split("\n")[0].removeprefix("Package: ") in names]
+    if len(added) != len(names):
+        sys.exit("uhd-defaults/debian/control does not have the packages " + ", ".join(names))
+    first = next(i for i, stanza in enumerate(stanzas) if stanza.startswith("Package: uhd-pinning-"))
+    stanzas = [replace(stanza) for stanza in stanzas[:first]] + added + stanzas[first:]
+    (debian / "control").write_text("\n\n".join(stanzas) + "\n")
+    tests = debian / "tests/control"
+    tests.write_text(replace(tests.read_text()))
+
+    changes = [f"Add {replace(name)}." for name in names]
+    if series != old_series:
+        changes.insert(0, f"uhd-toolkit installs UHD {series}.")
+        readme = TOP / "README.md"
+        readme.write_text(readme.read_text().replace(f"from 4.0 to {old_series},", f"from 4.0 to {series},"))
+    add_changelog(debian / "changelog", "uhd-defaults", version, *changes)
+
+
+def add(version):
+    series = series_of(version)
+    packaged = packaged_versions()
+    if number(version) <= number(packaged.get(series, "0")):
+        sys.exit(f"UHD {packaged[series]} is packaged already")
+    is_newest = number(series) >= max(map(number, packaged))
+    todo = []
+
+    directory = add_series(
+        "uhd",
+        version,
+        f"Update to UHD {version}."
+        if series in packaged
+        else f"Package UHD {version} in /opt/uhd/{series}, so that it can be installed\n"
+        "    alongside other versions of UHD.",
+    )
+    url = ARCHIVE.format(version)
+    # build-package uses this file too.
+    archive = TOP / "build" / f"uhd-{series}_{version}.orig.tar.gz"
+    archive.parent.mkdir(exist_ok=True)
+    subprocess.run(["curl", "-fsSL", "--retry", "3", "-o", archive, url], check=True)
+    sha256 = hashlib.sha256(archive.read_bytes()).hexdigest()
+    (directory / "orig").write_text(f"{url} {sha256}\n")
+
+    with tempfile.TemporaryDirectory() as temporary:
+        with tarfile.open(archive) as tar:
+            tar.extractall(temporary, filter="data")
+        (source,) = pathlib.Path(temporary).iterdir()
+        images = add_series("uhd-images", version, f"Package the device images of UHD {version}.")
+        lock = images / "images.lock"
+        command = [TOP / "tools/images-orig", "--update", lock, source / "images/manifest.txt"]
+        subprocess.run(command, check=True, stdout=sys.stderr)
+        todo += check_patches(source, directory / "debian/patches")
+        ours = TOP / "packages/uhd-defaults/debian/uhd-common.udev"
+        missing = rules(source / "host/utils/uhd-usrp.rules") - rules(ours)
+        if is_newest and missing:
+            todo.append("`uhd-common.udev` lacks these rules of UHD:\n" + "".join(f"  - `{rule}`\n" for rule in sorted(missing)))
+
+    # For example, for a new family of devices with Mender images
+    template = (TOP / "packages/uhd-images/debian/control").read_text().replace("@SERIES@", series)
+    in_lock = {line.split()[0] for line in lock.read_text().splitlines() if line[0] != "#"}
+    for name in sorted(in_lock - set(re.findall(r"^Package: (.*)", template, re.M))):
+        todo.append(f"`packages/uhd-images/debian/control` lacks the package `{name}`.")
+
+    tags = [f"uhd-{series}/{version}-1", f"uhd-images-{series}/{version}-1"]
+    if is_newest:
+        update_defaults(version)
+        tags.append(f"uhd-defaults/{version}")
+    print(describe(version, todo, tags))
+
+
+def describe(version, todo, tags):
+    lines = [f"[UHD {version}]({UPSTREAM}/releases/tag/v{version}) is released. This adds it to the packages.", ""]
+    if todo:
+        lines += ["**This needs work by hand:**", "", *(f"- {item}" for item in todo), ""]
+    lines += [
+        "GitHub does not start the builds by itself, because a workflow opened this pull request. "
+        'Select "Approve workflows to run" below to start them.',
+        "",
+        "To publish the packages after the merge, push these tags for the commit on `master`:",
+        "",
+        "```sh",
+        *(f"git tag {tag}" for tag in tags),
+        "git push origin " + " ".join(tags),
+        "```",
+        "",
+        "To skip this version, close this pull request. The weekly check does not open it again.",
+    ]
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["list"]:
+        print(*new_versions(upstream_tags(), packaged_versions()), sep="\n")
+    elif len(sys.argv) == 3 and sys.argv[1] == "add" and re.fullmatch(r"\d+(\.\d+){3}", sys.argv[2]):
+        add(sys.argv[2])
+    else:
+        sys.exit(__doc__)
