@@ -87,6 +87,7 @@ jobs:
       DEBIAN_FRONTEND: noninteractive
       CCACHE_DIR: /var/cache/ccache
       CCACHE_MAXSIZE: 1G
+      CCACHE_COMPRESSLEVEL: 10
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
     steps:
@@ -102,7 +103,7 @@ jobs:
             mk-build-deps --install --remove --tool "apt-get -y --no-install-recommends" \
               "$(tools/build-package $package --prepare)/debian/control"
           done
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-${{ matrix.series }}-${{ matrix.dist }}-${{ matrix.arch }}-${{ github.run_id }}
@@ -112,9 +113,25 @@ jobs:
         # uhd-defaults is still built everywhere, because the tests need it. The
         # source packages are the same too, so only amd64 builds them ("full").
         run: |
+          ccache --zero-stats
           tools/build-package uhd/${{ matrix.series }} --build=${{ matrix.arch == 'amd64' && 'full' || 'any' }}
           tools/build-package uhd-defaults --build=${{ matrix.arch == 'amd64' && 'full' || 'binary' }}
+      - &check-ccache
+        # GitHub keeps 10 GB of caches for the repository, and deletes the ones that
+        # were not used for the longest time. So do not save one that has little new.
+        name: Check whether to save the ccache
+        id: ccache
+        run: |
           ccache --show-stats
+          ccache --print-stats | awk '{ count[$1] = $2 } END {
+            hits = count["direct_cache_hit"] + count["preprocessed_cache_hit"]
+            print "save=" (count["cache_miss"] * 5 > hits ? "true" : "false")
+          }' | tee -a "$GITHUB_OUTPUT"
+      - if: steps.ccache.outputs.save == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-${{ matrix.series }}-${{ matrix.dist }}-${{ matrix.arch }}-${{ github.run_id }}
       - name: Lintian
         run: lintian --allow-root --fail-on error build/*.changes
       - name: Collect packages
@@ -188,6 +205,9 @@ jobs:
     env:
       DEBIAN_FRONTEND: noninteractive
       SERIES: ${{ matrix.wheels.series }}
+      CCACHE_DIR: /var/cache/ccache
+      CCACHE_COMPRESSLEVEL: 10
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -203,15 +223,29 @@ jobs:
       - name: Install build tools
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends ca-certificates cmake curl dpkg-dev g++ \
-            ninja-build ./artifacts/uhd-common_*_all.deb \
+          apt-get install -y --no-install-recommends ca-certificates ccache cmake curl dpkg-dev \
+            g++ ninja-build ./artifacts/uhd-common_*_all.deb \
             ./artifacts/libuhd-${SERIES}_*_${{ matrix.arch }}.deb \
             ./artifacts/uhd-dev-${SERIES}_*_${{ matrix.arch }}.deb
       - &setup-uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
-      - run: tools/build-wheels "$SERIES"
+      - uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-wheels-${{ matrix.wheels.series }}-${{ matrix.wheels.dist }}-${{ matrix.arch }}-${{ github.run_id }}
+          restore-keys: ccache-wheels-${{ matrix.wheels.series }}-${{ matrix.wheels.dist }}-${{ matrix.arch }}-
+      - name: Build
+        run: |
+          ccache --zero-stats
+          tools/build-wheels "$SERIES"
+      - *check-ccache
+      - if: steps.ccache.outputs.save == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-wheels-${{ matrix.wheels.series }}-${{ matrix.wheels.dist }}-${{ matrix.arch }}-${{ github.run_id }}
       - uses: actions/upload-artifact@v7
         with:
           name: wheels-${{ matrix.wheels.series }}-${{ matrix.wheels.dist }}-${{ matrix.arch }}

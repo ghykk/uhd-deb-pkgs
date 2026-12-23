@@ -6,6 +6,7 @@ generators use.
 """
 
 import argparse
+import json
 import pathlib
 import re
 import shutil
@@ -14,9 +15,11 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 
+BUILD_REQUIREMENTS = ["scikit-build-core>=0.11", "pybind11>=3.0", "numpy>=2.0"]
+
 PYPROJECT = """\
 [build-system]
-requires = ["scikit-build-core>=0.11", "pybind11>=3.0", "numpy>=2.0"]
+requires = {requirements}
 build-backend = "scikit_build_core.build"
 
 [project]
@@ -160,8 +163,14 @@ def main():
     adapt_modtool(out / "uhd/rfnoc_utils/rfnoc_modtool.py")
     generate_sources(host, generated)
     (out / "pyproject.toml").write_text(
-        PYPROJECT.format(version=args.version, series=series, prefix=prefix)
+        PYPROJECT.format(
+            requirements=json.dumps(BUILD_REQUIREMENTS),
+            version=args.version,
+            series=series,
+            prefix=prefix,
+        )
     )
+    (out / "build-requirements.txt").write_text("\n".join(BUILD_REQUIREMENTS) + "\n")
 
 
 if __name__ == "__main__":
