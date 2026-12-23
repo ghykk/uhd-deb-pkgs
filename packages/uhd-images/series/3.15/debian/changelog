@@ -1,0 +1,5 @@
+uhd-images-3.15 (3.15.0.0+git20251107-1) unstable; urgency=medium
+
+  * Package the device images of UHD 3.15.0.0+git20251107.
+
+ -- UHD packaging <179685410+ghykk@users.noreply.github.com>  Tue, 22 Dec 2026 18:00:00 +0000

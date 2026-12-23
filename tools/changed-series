@@ -1,25 +1,26 @@
 #!/bin/sh
-# Print the versions of UHD that a change affects, one per line.
+# Print the versions of a package that a change affects, one per line.
 #
-# Usage: tools/changed-series COMMIT
+# Usage: tools/changed-series uhd|uhd-images COMMIT
 #
-# These are the versions whose folder in packages/uhd/series changed since COMMIT,
-# and the newest one if anything else changed. Documentation and the images are
-# ignored, because they are not part of these packages.
+# These are the versions whose folder in packages/PACKAGE/series changed since
+# COMMIT, and the newest one if anything else changed. Documentation is ignored,
+# and so are the images for uhd, and the other packages for uhd-images.
 set -eu
 
 cd "$(dirname "$0")/.."
-newest=$(ls packages/uhd/series | sort -V | tail -n 1)
-git diff --name-only "$1...HEAD" > /dev/null # stop here if that fails
-git diff --name-only "$1...HEAD" | while read -r file; do
-    case $file in
-        packages/uhd/series/*/*)
-            series=${file#packages/uhd/series/}
+package=$1
+newest=$(ls "packages/$package/series" | sort -V | tail -n 1)
+git diff --name-only "$2...HEAD" > /dev/null # stop here if that fails
+git diff --name-only "$2...HEAD" | while read -r file; do
+    case $package:$file in
+        "$package:packages/$package/series/"*/*)
+            series=${file#"packages/$package/series/"}
             series=${series%%/*}
             # Not if the change removes this version
-            if [ -d "packages/uhd/series/$series" ]; then echo "$series"; fi
+            if [ -d "packages/$package/series/$series" ]; then echo "$series"; fi
             ;;
-        *.md | packages/uhd-images/*) ;;
+        *.md | uhd:packages/uhd-images/* | uhd-images:packages/uhd/* | uhd-images:packages/uhd-defaults/*) ;;
         *) echo "$newest" ;;
     esac
 done | sort -Vu

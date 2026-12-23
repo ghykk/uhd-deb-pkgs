@@ -20,7 +20,7 @@ not touched, and packages that depend on it, such as GNU Radio, keep using it.
 | `uhd-rfnoc-dev-X.Y` | HDL sources to build FPGA images, from 4.9 |
 | `uhd-images-X.Y` | Firmware and FPGA images |
 | `uhd-images-cpld-X.Y` | CPLD images |
-| `uhd-images-mender-FAMILY-X.Y` | Mender images, which update the file system of the radios with an ARM processor. `FAMILY` is `e3xx`, `n3xx` or `x4xx` |
+| `uhd-images-mender-FAMILY-X.Y` | Mender images, which update the file system of the radios with an ARM processor. `FAMILY` is `e3xx`, `n3xx` or, from 4.1, `x4xx` |
 | `uhd-common` | udev rules, `usrp` group, realtime and network buffer limits, for all versions |
 | `uhd-pinning-X.Y`, `uhd-pinning-X.Y.Z.P` | Keep `uhd-toolkit` at a minor version, or everything of X.Y at an exact version |
 
@@ -143,7 +143,7 @@ GitHub Actions builds them too, except for the images, whose source package is
 about 2.5 GB.
 
 `tools/build-package uhd-images/4.11 -b` builds the
-image packages the same way, after downloading 2.5 GB. The tests in `packages/uhd/debian/tests` run
+image packages the same way, after downloading up to 2.5 GB. The tests in `packages/uhd/debian/tests` run
 with [autopkgtest](https://manpages.debian.org/autopkgtest) and check that the
 packages work next to Debian's UHD:
 
@@ -170,8 +170,7 @@ For a new version of Python, add it to `wheels/python-versions`.
 3. For the images, create `packages/uhd-images/series/X.Y/debian/changelog`, and run
    `tools/images-orig --update packages/uhd-images/series/X.Y/images.lock MANIFEST`
    with `images/manifest.txt` of that release.
-4. Add the version to `.github/workflows/images.yml`.
-5. For a new latest version, update `uhd-toolkit`, the changelog version and the
+4. For a new latest version, update `uhd-toolkit`, the changelog version and the
    files of `uhd-common` in `packages/uhd-defaults`, add the pinning packages, and
    change the version in the `system` job of `.github/workflows/build.yml`.
 

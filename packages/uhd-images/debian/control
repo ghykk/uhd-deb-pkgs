@@ -27,7 +27,12 @@ Description: USRP hardware driver @SERIES@ - CPLD images
  The USRP Hardware Driver (UHD) loads these images onto the software defined
  radios of Ettus Research. They only work with UHD @SERIES@.
  .
+@BEFORE 4.1@
+ This package contains the CPLD images of the N3xx.
+@END@
+@SINCE 4.1@
  This package contains the CPLD images of the N3xx and X4xx.
+@END@
 
 Package: uhd-images-mender-e3xx-@SERIES@
 Architecture: all
@@ -48,6 +53,7 @@ Description: USRP hardware driver @SERIES@ - file system of the N3xx
  radios of Ettus Research. They only work with UHD @SERIES@.
  .
  This package contains Mender images, which update the file system of the N3xx.
+@SINCE 4.1@
 
 Package: uhd-images-mender-x4xx-@SERIES@
 Architecture: all
@@ -58,3 +64,4 @@ Description: USRP hardware driver @SERIES@ - file system of the X4xx
  radios of Ettus Research. They only work with UHD @SERIES@.
  .
  This package contains Mender images, which update the file system of the X4xx.
+@END@
