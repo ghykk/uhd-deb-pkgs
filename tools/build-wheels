@@ -37,7 +37,13 @@ uv run --no-project --managed-python --python 3.12 --with mako \
 export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-$(nproc)}"
 for python; do
     out=$(mktemp -d -p "$top/build")
-    uv build --wheel --managed-python --python "$python" --out-dir "$out" "$work"
+    # Not the isolated environment and build directory of uv, whose names are
+    # random. With the same names each time, ccache finds the compiled files.
+    environment=$work/environment-$python
+    uv venv --managed-python --python "$python" "$environment"
+    uv pip install --python "$environment" -r "$work/build-requirements.txt"
+    uv build --wheel --no-build-isolation --python "$environment" \
+        --config-setting build-dir="$work/build-$python" --out-dir "$out" "$work"
     uv tool run wheel tags --remove --platform-tag "manylinux_${glibc}_$(uname -m)" "$out"/*.whl
     mkdir -p "$top/build/wheels"
     mv "$out"/*.whl "$top/build/wheels/"

@@ -15,9 +15,11 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 
+BUILD_REQUIREMENTS = ["scikit-build-core>=0.11", "pybind11>=3.0", "numpy>=2.0"]
+
 PYPROJECT = """\
 [build-system]
-requires = ["scikit-build-core>=0.11", "pybind11>=3.0", "numpy>=2.0"]
+requires = {requirements}
 build-backend = "scikit_build_core.build"
 
 [project]
@@ -165,12 +167,14 @@ def main():
         dependencies.append("msgpack>=1.0")  # for uhd.usrpctl, see usrpctl-reset-*.patch
     (out / "pyproject.toml").write_text(
         PYPROJECT.format(
+            requirements=json.dumps(BUILD_REQUIREMENTS),
             version=args.version,
             series=series,
             prefix=prefix,
             dependencies=json.dumps(dependencies),
         )
     )
+    (out / "build-requirements.txt").write_text("\n".join(BUILD_REQUIREMENTS) + "\n")
 
 
 if __name__ == "__main__":
