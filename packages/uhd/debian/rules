@@ -8,7 +8,7 @@ export DEB_BUILD_MAINT_OPTIONS = hardening=+all
 export GIT_DIR = /nonexistent
 
 UHD_SERIES = @SERIES@
-UHD_PATCH = $(lastword $(subst ., ,$(DEB_VERSION_UPSTREAM)))
+UHD_PATCH = $(lastword $(subst ., ,$(firstword $(subst +, ,$(DEB_VERSION_UPSTREAM)))))
 PREFIX = /opt/uhd/$(UHD_SERIES)
 PYDIR = lib/python3/dist-packages
 # Not the first one in PATH, because the packages use this one
@@ -25,7 +25,10 @@ override_dh_auto_configure:
 		-DUHD_PYTHON_DIR=$(PYDIR) \
 		-DUHD_VERSION=$(DEB_VERSION) \
 		-DUHD_VERSION_PATCH_OVERRIDE=$(UHD_PATCH) \
+		-DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
 		-DPYTHON_EXECUTABLE=$(PYTHON) \
+		-DENABLE_PYTHON3=ON \
+		-DPYBIND11_INCLUDE_DIR=/usr/include \
 		-DENABLE_PYTHON_API=ON \
 		-DENABLE_RFNOC_DEV=ON \
 		-DENABLE_MAN_PAGES=ON \
@@ -40,8 +43,9 @@ execute_after_dh_auto_install:
 	# The dynamic linker does not search /opt, so programs need a RUNPATH. CMake
 	# adds it by itself, but pkg-config only knows what is in this file.
 	sed -i 's|^Libs:.*|& -Wl,-rpath,$${libdir}|' debian/tmp$(PREFIX)/lib/pkgconfig/uhd.pc
-	# The Python module only works with the Python version of the distribution.
-	grep -rlIE '^#! ?/usr/bin/env python3$$' debian/tmp$(PREFIX)/bin debian/tmp$(PREFIX)/lib \
+	# The Python module only works with the Python version of the distribution. Some
+	# versions of UHD have scripts for "python", or with Windows line endings.
+	grep -rlIE '^#! ?/usr/bin/env python3?[[:space:]]*$$' debian/tmp$(PREFIX)/bin debian/tmp$(PREFIX)/lib \
 		| xargs -d '\n' sed -i '1s|^#!.*|#!$(PYTHON)|'
 	# Let the tools find the Python module that belongs to them.
 	$(PYTHON) debian/add-python-path $(PREFIX)/$(PYDIR) \
@@ -50,6 +54,13 @@ execute_after_dh_auto_install:
 		debian/tmp$(PREFIX)/lib/uhd/utils
 	# Left behind by the unit tests
 	find debian/tmp -name __pycache__ -prune -exec rm -r {} +
+
+ifeq ($(UHD_SERIES),3.15)
+# UHD 3.15 installs a copy of the module from the build directory, with the
+# library path of that directory.
+execute_before_dh_install:
+	patchelf --set-rpath $(PREFIX)/lib debian/tmp$(PREFIX)/$(PYDIR)/uhd/libpyuhd*.so
+endif
 
 # dh_python3 does not look below /opt, so declare the Python version here. The
 # module only works with the version that it was built for.

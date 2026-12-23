@@ -1,0 +1,25 @@
+#!/bin/sh
+# Print the versions of UHD that a change affects, one per line.
+#
+# Usage: tools/changed-series COMMIT
+#
+# These are the versions whose folder in packages/uhd/series changed since COMMIT,
+# and the newest one if anything else changed. Documentation and the images are
+# ignored, because they are not part of these packages.
+set -eu
+
+cd "$(dirname "$0")/.."
+newest=$(ls packages/uhd/series | sort -V | tail -n 1)
+git diff --name-only "$1...HEAD" > /dev/null # stop here if that fails
+git diff --name-only "$1...HEAD" | while read -r file; do
+    case $file in
+        packages/uhd/series/*/*)
+            series=${file#packages/uhd/series/}
+            series=${series%%/*}
+            # Not if the change removes this version
+            if [ -d "packages/uhd/series/$series" ]; then echo "$series"; fi
+            ;;
+        *.md | packages/uhd-images/*) ;;
+        *) echo "$newest" ;;
+    esac
+done | sort -Vu

@@ -7,6 +7,7 @@ prefix=/opt/uhd/@SERIES@
 work=$(mktemp -d -p "${AUTOPKGTEST_TMP:-/tmp}")
 cd "$work"
 
+@SINCE 4.2@
 echo "usrpctl probe runs the uhd_usrp_probe of this version"
 mkdir path
 cat > path/uhd_usrp_probe <<'EOF'
@@ -49,10 +50,15 @@ chmod +x path/python3
 # This needs the compiled part of the Python module.
 PATH=$work/path:$PATH $prefix/bin/usrpctl find > find.log 2>&1 || true
 grep "No USRP found" find.log || { cat find.log; exit 1; }
+
+@END@
+echo "No script uses the first Python in PATH"
 if grep -rIE '^#!.*env python' $prefix/bin $prefix/lib; then
     exit 1
 fi
+@SINCE 4.8@
 
 echo "rfnoc_modtool create"
 $prefix/bin/rfnoc_modtool create example
 [ -f rfnoc-example/CMakeLists.txt ]
+@END@

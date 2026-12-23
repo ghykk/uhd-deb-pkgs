@@ -204,6 +204,41 @@ class BuildPackageTest(TemporaryDirectoryTest):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.orig.read_bytes(), self.expected)
 
+    def select(self, text):
+        """Return the result of a template for version 1.0."""
+        template = self.directory / "packages/demo/debian/rules"
+        template.write_text(text)
+        template.chmod(0o755)
+        result = self.prepare()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        prepared = pathlib.Path(result.stdout.strip()) / "debian/rules"
+        self.assertTrue(os.access(prepared, os.X_OK))
+        return prepared.read_text()
+
+    def test_selects_lines_by_version(self):
+        for condition, selected in {
+            "SINCE 0.9": True,
+            "SINCE 1.0": True,
+            "SINCE 1.1": False,
+            "SINCE 1.10": False,
+            "SINCE 2.0": False,
+            "BEFORE 0.9": False,
+            "BEFORE 1.0": False,
+            "BEFORE 1.1": True,
+            "BEFORE 2.0": True,
+        }.items():
+            with self.subTest(condition):
+                self.assertEqual(
+                    self.select(f"a\n@{condition}@\nb @SERIES@\n@END@\nc\n"),
+                    "a\nb 1.0\nc\n" if selected else "a\nc\n",
+                )
+
+    def test_rejects_invalid_conditions(self):
+        for text in "@SINCE 1.0@\n", "@END@\n", "@SINCE 1@\n@END@\n", "@SINCE 1.0@\n" * 2 + "@END@\n":
+            with self.subTest(text):
+                (self.directory / "packages/demo/debian/rules").write_text(text)
+                self.assertNotEqual(self.prepare().returncode, 0)
+
     def test_does_not_cache_a_file_with_the_wrong_checksum(self):
         url = (self.series / "orig").read_text().split()[0]
         (self.series / "orig").write_text(f"{url} {sha256(b'other')}\n")

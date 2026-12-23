@@ -9,16 +9,28 @@ Build-Depends: cmake,
                libboost-dev,
                libboost-filesystem-dev,
                libboost-program-options-dev,
+@BEFORE 4.0@
+               libboost-regex-dev,
+@END@
                libboost-serialization-dev,
                libboost-test-dev,
                libboost-thread-dev,
+@SINCE 4.11@
                libgrpc++-dev,
+@END@
                libncurses-dev,
+@SINCE 4.11@
                libprotobuf-dev,
+@END@
                libusb-1.0-0-dev,
+@BEFORE 4.0@
+               patchelf,
+@END@
                pkgconf,
+@SINCE 4.11@
                protobuf-compiler,
                protobuf-compiler-grpc,
+@END@
                pybind11-dev,
                python3-dev,
                python3-mako,
@@ -46,8 +58,12 @@ Suggests:
  uhd-images-cpld-@SERIES@,
  uhd-images-mender-e3xx-@SERIES@,
  uhd-images-mender-n3xx-@SERIES@,
+@SINCE 4.1@
  uhd-images-mender-x4xx-@SERIES@,
- uhd-rfnoc-dev-@SERIES@
+@END@
+@SINCE 4.9@
+ uhd-rfnoc-dev-@SERIES@,
+@END@
 Description: USRP hardware driver @SERIES@ - everything
  The USRP Hardware Driver (UHD) is the host software for the software defined
  radios of Ettus Research.
@@ -108,11 +124,19 @@ Package: python3-uhd-@SERIES@
 Architecture: any
 Section: python
 Depends: libuhd-@SERIES@ (= ${binary:Version}),
+@SINCE 4.11@
          python3-grpcio,
+@END@
          python3-mako,
          python3-requests,
          python3-ruamel.yaml,
+@BEFORE 4.8@
+         python3-yaml,
+@END@
          python3-setuptools,
+@BEFORE 4.0@
+         python3-six,
+@END@
          ${misc:Depends},
          ${python3:Depends},
          ${shlibs:Depends},
@@ -123,6 +147,7 @@ Description: USRP hardware driver @SERIES@ - Python 3 module
  .
  This package contains the Python 3 module. To import it, add
  /opt/uhd/@SERIES@/lib/python3/dist-packages to PYTHONPATH.
+@SINCE 4.9@
 
 Package: uhd-rfnoc-dev-@SERIES@
 Architecture: all
@@ -134,3 +159,4 @@ Description: USRP hardware driver @SERIES@ - RFNoC gateware sources
  .
  This package contains the HDL sources that rfnoc_image_builder needs to build
  FPGA images. Building them also requires AMD Vivado.
+@END@

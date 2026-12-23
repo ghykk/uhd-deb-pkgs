@@ -1,7 +1,13 @@
 opt/uhd/@SERIES@/lib/*.so.*
+@SINCE 4.0@
 opt/uhd/@SERIES@/share/uhd/cal
+@END@
 opt/uhd/@SERIES@/share/uhd/rfnoc/blocks
+@SINCE 4.0@
 opt/uhd/@SERIES@/share/uhd/rfnoc/core
+@END@
+@SINCE 4.7@
 opt/uhd/@SERIES@/share/uhd/rfnoc/modules
 opt/uhd/@SERIES@/share/uhd/rfnoc/transport_adapters
+@END@
 debian/env.sh opt/uhd/@SERIES@

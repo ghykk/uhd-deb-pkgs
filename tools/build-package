@@ -11,7 +11,42 @@
 #
 # With "--prepare" as the only option, this stops before dpkg-buildpackage and
 # prints the directory with the source package.
+#
+# In the templates, "@SINCE X.Y@" and "@BEFORE X.Y@" start lines that are only for
+# those versions, up to "@END@".
 set -eu
+
+# Remove the lines of the file $1 that are not for the version $2
+select_lines() {
+    awk -v version="$2" '
+        function number(series, parts) {
+            split(series, parts, ".")
+            return parts[1] * 1000 + parts[2]
+        }
+        function fail(message) {
+            print FILENAME ":" FNR ": " message > "/dev/stderr"
+            failed = 1
+            exit 1
+        }
+        /^@(SINCE|BEFORE) [0-9]+\.[0-9]+@$/ {
+            if (inside) fail("@END@ is missing")
+            inside = 1
+            since = number(version) >= number(substr($2, 1, length($2) - 1))
+            skip = $1 == "@SINCE" ? !since : since
+            next
+        }
+        /^@END@$/ {
+            if (!inside) fail("@END@ without a condition")
+            inside = skip = 0
+            next
+        }
+        /^@(SINCE|BEFORE|END)/ { fail("unknown condition") }
+        !skip
+        END { if (inside && !failed) fail("@END@ is missing") }
+    ' "$1" > "$1.selected"
+    cat "$1.selected" > "$1" # keeps the permissions
+    rm "$1.selected"
+}
 
 top=$(cd "$(dirname "$0")/.." && pwd)
 package=${1%%/*}
@@ -59,6 +94,9 @@ if [ -n "$series" ]; then
     # Fill in the templates, then add the files of this series. These replace
     # templates with the same name.
     cp -a "$template/debian" "$work/debian"
+    for file in $(cd "$work" && grep -rlE '^@(SINCE|BEFORE|END)' debian); do
+        select_lines "$work/$file" "$series"
+    done
     major=${series%%.*}
     api=${series#*.}
     grep -rlIZ '@SERIES\|@PRIORITY@' "$work/debian" | xargs -0 sed -i \

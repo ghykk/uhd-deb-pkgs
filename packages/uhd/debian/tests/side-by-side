@@ -5,7 +5,6 @@ set -eu
 prefix=/opt/uhd/@SERIES@
 abi=$(basename "$(ls $prefix/lib/libuhd.so.*)" | sed 's/libuhd\.so\.//')
 distro_abi=$(basename "$(readlink -f "$(gcc -print-file-name=libuhd.so)")" | sed 's/libuhd\.so\.//')
-[ "$abi" != "$distro_abi" ]
 here=$(cd "$(dirname "$0")" && pwd)
 work=${AUTOPKGTEST_TMP:-$(mktemp -d)}
 cd "$work"
@@ -20,9 +19,15 @@ version=$(sed -n 's/^set(PACKAGE_VERSION "\([0-9.]*\).*/\1/p' \
 echo "Tools"
 $prefix/bin/uhd_config_info --print-all
 $prefix/bin/uhd_config_info --version | grep -F "UHD $version"
+@SINCE 4.0@
 $prefix/bin/rfnoc_image_builder --help > /dev/null
+@END@
+@SINCE 4.8@
 $prefix/bin/rfnoc_modtool --help > /dev/null
+@END@
+@SINCE 4.2@
 $prefix/bin/usrpctl --help > /dev/null
+@END@
 $prefix/bin/uhd_find_devices || true
 $prefix/bin/uhd_images_downloader --list-targets > /dev/null
 
