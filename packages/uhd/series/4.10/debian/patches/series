@@ -3,4 +3,5 @@ cmake-config-version-range.patch
 versioned-environment-variables.patch
 images-downloader-confirm-packaged.patch
 usrpctl-use-own-probe.patch
+usrpctl-reset-without-msgpackrpc.patch
 chdr-ctrl-xport-make-out-of-header.patch

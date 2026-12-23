@@ -41,8 +41,16 @@ for virtual environments, use the [wheels](#python-wheels).
 to exclude newer versions.
 
 UHD X.Y reads `UHD_IMAGES_DIR_X_Y` before `UHD_IMAGES_DIR`. The same suffix works
-for `UHD_PKG_PATH`, `UHD_PKG_DATA_PATH`, `UHD_CAL_DATA_PATH`, `UHD_MODULE_PATH`,
-`UHD_MODULE_D_PATH` and `UHD_CONFIG_FILE`. None of them is needed normally.
+for the other path variables that the version reads. None of them is needed normally.
+
+| Variable | Read by |
+| --- | --- |
+| `UHD_IMAGES_DIR`, `UHD_PKG_PATH`, `UHD_MODULE_PATH`, `UHD_CONFIG_FILE` | All versions |
+| `UHD_CAL_DATA_PATH` | 4.0 and later |
+| `UHD_PKG_DATA_PATH`, `UHD_MODULE_D_PATH` | 4.8 and later |
+
+To use other images with any version, set `UHD_IMAGES_DIR_X_Y`. Before 4.8,
+`UHD_PKG_DATA_PATH` has no effect.
 
 Do not mix two versions in one process, for example through a plugin that was
 built with another version. The library has no versioned symbols, so one version
@@ -122,7 +130,8 @@ wheels/                               build files and test of the Python wheels
 
 In the templates and their file names, `@SERIES@` stands for the version, such
 as `4.11`. Lines between `@SINCE 4.9@` and `@END@` are only for version 4.9 and
-later, and lines between `@BEFORE 4.9@` and `@END@` only for earlier versions. The
+later, and lines between `@BEFORE 4.9@` and `@END@` only for earlier versions.
+`@SINCE 4.5 BEFORE 4.9@` starts lines for 4.5 to 4.8. The
 UHD source is not in this repository. Changes to it are
 [DEP-3](https://dep-team.pages.debian.net/deps/dep3/) patches in `debian/patches`.
 

@@ -29,7 +29,7 @@ description = "Python API of the USRP Hardware Driver {series}, for the library 
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
-dependencies = ["numpy>=1.21", "mako", "ruamel.yaml"]
+dependencies = {dependencies}
 
 [project.urls]
 Homepage = "https://github.com/EttusResearch/uhd"
@@ -162,12 +162,16 @@ def main():
     copy_python_files(host, out, prefix, upstream, check_boost=(major, api) < (4, 10))
     adapt_modtool(out / "uhd/rfnoc_utils/rfnoc_modtool.py")
     generate_sources(host, generated)
+    dependencies = ["numpy>=1.21", "mako", "ruamel.yaml"]
+    if (major, api) < (4, 11):
+        dependencies.append("msgpack>=1.0")  # for uhd.usrpctl, see usrpctl-reset-*.patch
     (out / "pyproject.toml").write_text(
         PYPROJECT.format(
             requirements=json.dumps(BUILD_REQUIREMENTS),
             version=args.version,
             series=series,
             prefix=prefix,
+            dependencies=json.dumps(dependencies),
         )
     )
     (out / "build-requirements.txt").write_text("\n".join(BUILD_REQUIREMENTS) + "\n")
