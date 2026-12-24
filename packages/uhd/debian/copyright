@@ -54,15 +54,6 @@ Copyright: © 2011-2012 A. Maitland Bottoms <bottoms@debian.org>
            2026 ghykk
 License: GPL-3+
 
-@SINCE 4.11@
-Files: debian/patches/bundle-nib310rio-header.patch
-Copyright: Copyright 2026 Ettus Research, a National Instruments Brand
-           2026 ghykk
-License: GPL-2+-Linux-syscall-note
-Comment: The patch adds host/lib/deps/nib310rio/include/nib310rio/nib310rio.h,
- which is from https://github.com/EttusResearch/usrp-pcie-driver.
-
-@END@
 Files: host/cmake/Modules/CMakeRC.cmake
 Copyright: Copyright (c) 2017 vector-of-bool <vectorofbool@gmail.com>
 License: MIT
@@ -743,26 +734,6 @@ License: GPL-2-Linux-syscall-note
  .
  Linus Torvalds
 
-@SINCE 4.11@
-License: GPL-2+-Linux-syscall-note
- This program is free software; you can redistribute it and/or modify
- it under the terms of the GNU General Public License as published by
- the Free Software Foundation; either version 2 of the License, or
- (at your option) any later version.
- .
- On Debian systems, the complete text of the GNU General Public License
- version 2 can be found in `/usr/share/common-licenses/GPL-2'.
- .
- NOTE! This copyright does *not* cover user programs that use kernel
- services by normal system calls - this is merely considered normal use
- of the kernel, and does *not* fall under the heading of "derived work".
- Also note that the GPL below is copyrighted by the Free Software
- Foundation, but the instance of code that it refers to (the Linux
- kernel) is copyrighted by me and others who actually wrote it.
- .
- Linus Torvalds
-
-@END@
 License: Milkymist-LGPL-2+
  * Milkymist is free software; you can redistribute it and/or modify it
  * under the terms of the GNU Library General Public License as published

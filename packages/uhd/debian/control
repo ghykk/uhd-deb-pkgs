@@ -23,6 +23,9 @@ Build-Depends: cmake,
                libprotobuf-dev,
 @END@
                libusb-1.0-0-dev,
+@SINCE 4.11@
+               nib310rio-dev,
+@END@
 @BEFORE 4.0@
                patchelf,
 @END@

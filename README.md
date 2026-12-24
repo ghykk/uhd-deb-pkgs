@@ -60,8 +60,9 @@ would silently run the code of the other.
 ## USRP B310
 
 The USRP B310 connects over PCI Express or Thunderbolt. UHD calls it the B300 series
-and supports it from version 4.11. The computer needs the kernel driver `nib310rio`
-for it:
+and supports it from version 4.11. Here, `libuhd-4.11` has this support from
+4.11.0.0-4, and `uhd-images-4.11` has the firmware and the FPGA image. The computer
+also needs the kernel driver `nib310rio`:
 
 ```sh
 sudo apt install linux-headers-$(uname -r) nib310rio-dkms
@@ -174,10 +175,13 @@ On the Debian release that the packages are for:
 
 ```sh
 sudo apt install build-essential curl debhelper devscripts equivs
+# UHD 4.11 and later need nib310rio-dev. Build it first if apt cannot find it.
+sudo mk-build-deps -i -r "$(tools/build-package nib310rio --prepare)/debian/control"
+tools/build-package nib310rio -b
+sudo apt install ./build/nib310rio-dev_*.deb
 sudo mk-build-deps -i -r "$(tools/build-package uhd/4.11 --prepare)/debian/control"
 tools/build-package uhd/4.11 -b
 tools/build-package uhd-defaults -b
-tools/build-package nib310rio -b     # its build dependencies are in its own control file
 ```
 
 The packages are then in `build/`. To build the source packages as well (`.dsc`,
