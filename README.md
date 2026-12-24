@@ -56,6 +56,32 @@ Do not mix two versions in one process, for example through a plugin that was
 built with another version. The library has no versioned symbols, so one version
 would silently run the code of the other.
 
+## USRP B310
+
+From 4.11.0.0-4, `libuhd-4.11` has support for the B300 series, which is the USRP B310
+with PCI Express or Thunderbolt. Its firmware and FPGA image are in `uhd-images-4.11`.
+Earlier versions of UHD do not support this device.
+
+The computer also needs the kernel driver `nib310rio`, which is not in these packages.
+Ettus Research publishes it as `nib310rio-dkms` for Ubuntu, in its
+[PPA](https://launchpad.net/~ettusresearch/+archive/ubuntu/uhd). The package builds the
+driver for the running kernel, and also installs the udev rules for the device:
+
+```sh
+sudo apt install dkms linux-headers-$(uname -r)
+curl -LO 'https://ppa.launchpadcontent.net/ettusresearch/uhd/ubuntu/pool/main/n/nib310rio/nib310rio-dkms_1.0.0-0ubuntu1~noble1_all.deb'
+sudo apt install ./nib310rio-dkms_1.0.0-0ubuntu1~noble1_all.deb
+/opt/uhd/4.11/bin/uhd_find_devices --args type=b3xx
+```
+
+With Secure Boot, the kernel only loads the driver after its key is enrolled. The
+[UHD manual](https://uhd.readthedocs.io/en/latest/page_b3xx_kernel.html) describes this,
+and what the kernel of a Jetson needs.
+
+The driver builds with the kernel of trixie on amd64. It was not tested on arm64, and
+not with a device. `nib310rio-dev` is not needed: the library is built with a copy of
+its header, see `bundle-nib310rio-header.patch`.
+
 ## Python wheels
 
 There are wheels of the `uhd` module for UHD 4.8 and later, for Python 3.10 to 3.14 on

@@ -3,3 +3,4 @@ cmake-config-version-range.patch
 versioned-environment-variables.patch
 images-downloader-confirm-packaged.patch
 usrpctl-use-own-probe.patch
+bundle-nib310rio-header.patch
