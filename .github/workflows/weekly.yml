@@ -105,15 +105,23 @@ jobs:
       - name: Install test tools
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends autopkgtest ca-certificates curl dpkg-dev gh
+          apt-get install -y --no-install-recommends autopkgtest ca-certificates curl dpkg-dev jq
       - name: Download the packages
         run: |
-          download() { gh release download --repo "$GITHUB_REPOSITORY" --dir published "$@"; }
-          download "$TAG" --pattern "forky_*_$ARCH.deb" --pattern "forky_*_source.tar"
-          download "${DEFAULTS:?uhd-common is not published}" --pattern "forky_uhd-common_*_all.deb"
+          mkdir published
+          # Download the files of the release $1 whose names match $2. There is no gh in forky.
+          download() {
+            curl -fsS --retry 3 -H "Authorization: Bearer $GH_TOKEN" -o release.json \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/$1"
+            jq -r --arg names "$2" '.assets[] | select(.name | test($names))
+              | "url = \(.browser_download_url)\noutput = published/\(.name)"' release.json > files
+            [ -s files ] || { echo "The release $1 has no files $2"; exit 1; }
+            curl -fsSL --fail-early --retry 3 --config files
+          }
+          download "$TAG" "^forky_(?!.*-dbgsym_).*_($ARCH\\.deb|source\\.tar)$"
+          download "${DEFAULTS:?uhd-common is not published}" "^forky_uhd-common_.*_all\\.deb$"
           # The wheels exist since 4.8.
-          if dpkg --compare-versions "$SERIES" ge 4.8; then download "$TAG" --pattern "*.whl"; fi
-          rm -f published/*-dbgsym_*
+          if dpkg --compare-versions "$SERIES" ge 4.8; then download "$TAG" "\\.whl$"; fi
           for file in published/forky_*; do mv "$file" "published/${file#published/forky_}"; done
           ls -l published
           mkdir source
@@ -155,7 +163,7 @@ jobs:
           {
             if [ "$NEW_VERSION" = failure ]; then echo "- Opening a pull request for a new version of UHD failed."; fi
             if [ "$PUBLISHED" = failure ]; then echo "- Listing the published packages failed."; fi
-            if [ "$FORKY" = failure ]; then echo "- Published packages do not work on the current forky. They may need to be built again."; fi
+            if [ "$FORKY" = failure ]; then echo "- The test of the published packages on the current forky failed. If they do not work, they may need to be built again."; fi
           } > problems
           if [ -s problems ]; then
             { cat problems; echo; echo "See the [log]($RUN)."; } > body
