@@ -1,0 +1,120 @@
+name: Build nib310rio
+
+# The kernel driver of the USRP B310. Its packages are the same on all
+# architectures, but DKMS compiles the module where they are installed, so the
+# test runs on both.
+on:
+  pull_request:
+    paths: &paths
+      - packages/nib310rio/**
+      - tools/build-package
+      - tools/release
+      - .github/workflows/nib310rio.yml
+  push:
+    branches: [master]
+    paths: *paths
+  # The kernels of Debian change, and the module must still build with them.
+  schedule:
+    - cron: "41 2 * * 1"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-nib310rio-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: nib310rio (${{ matrix.dist }})
+    strategy:
+      fail-fast: false
+      matrix:
+        dist: [trixie, forky]
+    runs-on: ubuntu-24.04
+    container: debian:${{ matrix.dist }}
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install build tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential ca-certificates \
+            curl debhelper devscripts equivs lintian
+      - name: Install build dependencies
+        run: |
+          mk-build-deps --install --remove --tool "apt-get -y --no-install-recommends" \
+            "$(tools/build-package nib310rio --prepare)/debian/control"
+      - name: Build
+        run: tools/build-package nib310rio --build=full
+      - name: Lintian
+        run: lintian --allow-root --fail-on error build/*.changes
+      - name: Collect packages
+        run: |
+          mkdir artifacts
+          mv build/*.deb artifacts/
+      # "amd64" as for the other packages that are the same on all architectures.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nib310rio-${{ matrix.dist }}-amd64
+          path: artifacts/
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nib310rio-${{ matrix.dist }}-source
+          path: |
+            build/*.dsc
+            build/*.tar.*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  test:
+    # Builds the module with the kernel headers of Debian. It cannot load the
+    # module, because the container runs on the kernel of the runner.
+    name: Test nib310rio (${{ matrix.dist }}, ${{ matrix.arch }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        dist: [trixie, forky]
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    container: debian:${{ matrix.dist }}
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: nib310rio-${{ matrix.dist }}-amd64
+          path: artifacts/
+      - name: Install test tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends autopkgtest ca-certificates curl dpkg-dev
+      - name: Test installed packages
+        run: autopkgtest artifacts/*.deb "$(tools/build-package nib310rio --prepare)/" -- null
+
+  release-files:
+    # Only a check. release.yml does the same when it publishes a version.
+    name: Collect release files of nib310rio
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: nib310rio-*
+          path: artifacts/
+      - run: |
+          tools/release collect nib310rio artifacts release
+          ls -l release
+          for archive in release/*_source.tar; do
+            directory=$(mktemp -d)
+            tar -xf "$archive" -C "$directory"
+            dpkg-source -x "$directory"/*.dsc "$directory/source"
+          done

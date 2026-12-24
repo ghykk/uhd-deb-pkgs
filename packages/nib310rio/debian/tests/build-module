@@ -1,0 +1,26 @@
+#!/bin/sh
+# Build the module for each kernel whose headers are installed. The test does
+# not load the module, because in a container the running kernel is the one of
+# the host.
+set -eu
+
+version=$(dpkg-query -W -f '${source:Upstream-Version}' nib310rio-dkms)
+built=0
+for headers in /lib/modules/*/build; do
+    [ -e "$headers/Makefile" ] || continue
+    kernel=$(basename "$(dirname "$headers")")
+    echo "Build for the kernel $kernel"
+    if ! dkms build "nib310rio/$version" -k "$kernel" --force; then
+        cat "/var/lib/dkms/nib310rio/$version/build/make.log"
+        exit 1
+    fi
+    module=$(ls /var/lib/dkms/nib310rio/"$version"/"$kernel"/*/module/nib310rio.ko*)
+    modinfo "$module" > modinfo.log
+    # The kernel loads the module for a device with this identifier.
+    grep -i '^alias: *pci:v00001093d0000C4C4' modinfo.log || { cat modinfo.log; exit 1; }
+    built=$((built + 1))
+done
+[ "$built" -gt 0 ] || { echo "There are no kernel headers"; exit 1; }
+
+echo "The udev rules are installed"
+[ -f /usr/lib/udev/rules.d/99-nib310rio.rules ]

@@ -1,0 +1,34 @@
+Source: nib310rio
+Section: kernel
+Priority: optional
+Maintainer: UHD packaging <179685410+ghykk@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), dh-sequence-dkms
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+Homepage: https://github.com/EttusResearch/usrp-pcie-driver
+Vcs-Git: https://github.com/ghykk/uhd-deb-pkgs.git
+Vcs-Browser: https://github.com/ghykk/uhd-deb-pkgs
+
+Package: nib310rio-dkms
+Architecture: all
+Depends: ${misc:Depends}
+Description: kernel driver for the USRP B310 (DKMS)
+ The USRP B310 is a software defined radio of Ettus Research that connects
+ over PCI Express or Thunderbolt. The USRP Hardware Driver (UHD) 4.11 and
+ later needs this kernel module to find and use the device.
+ .
+ This package contains the source of the module nib310rio, which DKMS builds
+ for the installed kernels, and the udev rules that give users access to the
+ device.
+
+Package: nib310rio-dev
+Architecture: all
+Section: libdevel
+Depends: linux-libc-dev, ${misc:Depends}
+Description: kernel driver for the USRP B310 - header
+ The USRP B310 is a software defined radio of Ettus Research that connects
+ over PCI Express or Thunderbolt.
+ .
+ This package contains the header with the ioctl interface of the kernel
+ module nib310rio. The USRP Hardware Driver (UHD) needs it at build time for
+ its support of the B300 series. It is not needed to use a device.

@@ -1,0 +1,16 @@
+#!/usr/bin/make -f
+
+include /usr/share/dpkg/default.mk
+
+SOURCE = debian/nib310rio-dkms/usr/src/nib310rio-$(DEB_VERSION_UPSTREAM)
+
+%:
+	dh $@
+
+# The upstream source has no build system. Its installer directory builds
+# packages that compile the module in their own maintainer scripts.
+execute_after_dh_install:
+	install -D -m 0644 -t $(SOURCE)/kernel kernel/Makefile kernel/nib310rio.c kernel/nib310rio.h
+
+override_dh_dkms:
+	dh_dkms -V $(DEB_VERSION_UPSTREAM)

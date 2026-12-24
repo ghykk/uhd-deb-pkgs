@@ -4,8 +4,9 @@
 # Usage: tools/build-package PACKAGE[/SERIES] [DPKG-BUILDPACKAGE OPTION...]
 #
 # For example, "tools/build-package uhd/4.11 -b" builds the binary packages from
-# packages/uhd and packages/uhd/series/4.11. The build dependencies must be
-# installed, see README.md. On Debian stable releases, the version gets the
+# packages/uhd and packages/uhd/series/4.11. A package without versions, such as
+# nib310rio, has its files directly in packages/nib310rio. The build dependencies
+# must be installed, see README.md. On Debian stable releases, the version gets the
 # usual suffix (e.g. ~deb13u1), so that an upgrade of the system also upgrades
 # the package.
 #
@@ -52,6 +53,19 @@ select_lines() {
     rm "$1.selected"
 }
 
+# Download the upstream release that the file $1 names to $2, unless it is
+# there already, and unpack it to the new directory $3
+unpack_orig() {
+    read -r url sha256 < "$1"
+    if [ ! -f "$2" ] || ! echo "$sha256  $2" | sha256sum --check --status; then
+        curl -fsSL --retry 3 -o "$2.part" "$url"
+        echo "$sha256  $2.part" | sha256sum --check --quiet >&2
+        mv "$2.part" "$2"
+    fi
+    mkdir "$3"
+    tar -xf "$2" -C "$3" --strip-components=1
+}
+
 top=$(cd "$(dirname "$0")/.." && pwd)
 package=${1%%/*}
 series=${1#"$package"}
@@ -85,14 +99,7 @@ if [ -n "$series" ]; then
         esac
         "$top/tools/images-orig" "$overlay/images.lock" "$work" ${orig:+"$orig"} >&2
     else
-        read -r url sha256 < "$overlay/orig"
-        if [ ! -f "$orig" ] || ! echo "$sha256  $orig" | sha256sum --check --status; then
-            curl -fsSL --retry 3 -o "$orig.part" "$url"
-            echo "$sha256  $orig.part" | sha256sum --check --quiet >&2
-            mv "$orig.part" "$orig"
-        fi
-        mkdir "$work"
-        tar -xf "$orig" -C "$work" --strip-components=1
+        unpack_orig "$overlay/orig" "$orig" "$work"
     fi
 
     # Fill in the templates, then add the files of this series. These replace
@@ -113,6 +120,9 @@ if [ -n "$series" ]; then
         mv "$file" "$work/debian/$name"
     done
     cp -a "$overlay/debian/." "$work/debian/"
+elif [ -f "$template/orig" ]; then
+    unpack_orig "$template/orig" "$top/build/${source}_$upstream.orig.tar.gz" "$work"
+    cp -a "$template/debian" "$work/debian"
 else
     cp -a "$template" "$work"
 fi
