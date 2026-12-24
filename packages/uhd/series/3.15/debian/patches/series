@@ -4,3 +4,4 @@ versioned-environment-variables.patch
 images-downloader-confirm-packaged.patch
 python-compatibility.patch
 newer-boost-and-gcc.patch
+weak-ptr-race-in-device-discovery.patch

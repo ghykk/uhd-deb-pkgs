@@ -1,0 +1,144 @@
+Description: remove a race condition when searching for devices
+ uhd::device::find() searches for each type of USB device in its own thread.
+ The threads share one libusb session through a weak_ptr. If the last user of
+ the session released it between the calls of expired() and lock(), the search
+ crashed with a segmentation fault. Several other places had the same mistake.
+Author: jcmartin <jcmartin@berkeley.edu>
+Origin: backport, https://github.com/EttusResearch/uhd/commit/c5290b38ddb3b45f04f1cc5bee06fa0b844f968c
+Applied-Upstream: 4.9.0.0
+Last-Update: 2026-12-24
+---
+
+diff --git a/host/lib/device.cpp b/host/lib/device.cpp
+index 0d64b4f4c..61befdced 100644
+--- a/host/lib/device.cpp
++++ b/host/lib/device.cpp
+@@ -158,16 +158,18 @@ device::sptr device::make(const device_addr_t& hint, device_filter_t filter, siz
+     static uhd::dict<size_t, std::weak_ptr<device>> hash_to_device;
+ 
+     // try to find an existing device
+-    if (hash_to_device.has_key(dev_hash) and not hash_to_device[dev_hash].expired()) {
+-        return hash_to_device[dev_hash].lock();
+-    } else {
+-        // Add keys from the config files (note: the user-defined keys will
+-        // always be applied, see also get_usrp_args()
+-        // Then, create and register a new device.
+-        device::sptr dev         = maker(prefs::get_usrp_args(dev_addr));
+-        hash_to_device[dev_hash] = dev;
+-        return dev;
++    if (hash_to_device.has_key(dev_hash)) {
++        if (device::sptr p = hash_to_device[dev_hash].lock()) {
++            return p;
++        }
+     }
++
++    // Add keys from the config files (note: the user-defined keys will
++    // always be applied, see also get_usrp_args()
++    // Then, create and register a new device.
++    device::sptr dev         = maker(prefs::get_usrp_args(dev_addr));
++    hash_to_device[dev_hash] = dev;
++    return dev;
+ }
+ 
+ uhd::property_tree::sptr device::get_tree(void) const
+diff --git a/host/lib/rfnoc/rfnoc_graph.cpp b/host/lib/rfnoc/rfnoc_graph.cpp
+index 0d0e03043..6c1052f88 100644
+--- a/host/lib/rfnoc/rfnoc_graph.cpp
++++ b/host/lib/rfnoc/rfnoc_graph.cpp
+@@ -1082,10 +1082,9 @@ rfnoc_graph::sptr make_rfnoc_graph(
+ 
+     // Check if a graph was already created for this device
+     std::lock_guard<std::mutex> lock(_map_mutex);
+-    if (dev_to_graph.count(dev) and not dev_to_graph[dev].expired()) {
+-        graph = dev_to_graph[dev].lock();
+-        if (graph != nullptr) {
+-            return graph;
++    if (dev_to_graph.count(dev)) {
++        if (rfnoc_graph::sptr p = dev_to_graph[dev].lock()) {
++            return p;
+         }
+     }
+ 
+diff --git a/host/lib/transport/libusb1_base.cpp b/host/lib/transport/libusb1_base.cpp
+index 3cb190a6e..2bd80b889 100644
+--- a/host/lib/transport/libusb1_base.cpp
++++ b/host/lib/transport/libusb1_base.cpp
+@@ -99,8 +99,9 @@ libusb::session::sptr libusb::session::get_global_session(void)
+     std::lock_guard<std::mutex> lock(global_session_mutex);
+ 
+     // not expired -> get existing session
+-    if (not global_session.expired())
+-        return global_session.lock();
++    if (libusb::session::sptr p = global_session.lock()) {
++        return p;
++    }
+ 
+     // create a new global session
+     sptr new_global_session(new libusb_session_impl());
+@@ -357,8 +358,10 @@ libusb::device_handle::sptr libusb::device_handle::get_cached_handle(device::spt
+     std::lock_guard<std::mutex> lock(mutex);
+ 
+     // not expired -> get existing handle
+-    if (handles.has_key(dev->get()) and not handles[dev->get()].expired()) {
+-        return handles[dev->get()].lock();
++    if (handles.has_key(dev->get())) {
++        if (libusb::device_handle::sptr p = handles[dev->get()].lock()) {
++            return p;
++        }
+     }
+ 
+     // create a new cached handle
+diff --git a/host/lib/usrp/b200/b200_io_impl.cpp b/host/lib/usrp/b200/b200_io_impl.cpp
+index dac39915b..c9dd780fc 100644
+--- a/host/lib/usrp/b200/b200_io_impl.cpp
++++ b/host/lib/usrp/b200/b200_io_impl.cpp
+@@ -35,19 +35,19 @@ size_t b200_impl::max_chan_count(const std::string& direction /* = "" */)
+ {
+     size_t max_count = 0;
+     for (radio_perifs_t& perif : _radio_perifs) {
+-        if ((direction == "RX" or direction.empty())
+-            and not perif.rx_streamer.expired()) {
+-            std::shared_ptr<sph::recv_packet_streamer> rx_streamer =
+-                std::dynamic_pointer_cast<sph::recv_packet_streamer>(
+-                    perif.rx_streamer.lock());
+-            max_count = std::max(max_count, rx_streamer->get_num_channels());
++        if (direction == "RX" or direction.empty()) {
++            if (auto p = perif.rx_streamer.lock()) {
++                auto rx_streamer =
++                    std::dynamic_pointer_cast<sph::recv_packet_streamer>(p);
++                max_count = std::max(max_count, rx_streamer->get_num_channels());
++            }
+         }
+-        if ((direction == "TX" or direction.empty())
+-            and not perif.tx_streamer.expired()) {
+-            std::shared_ptr<sph::send_packet_streamer> tx_streamer =
+-                std::dynamic_pointer_cast<sph::send_packet_streamer>(
+-                    perif.tx_streamer.lock());
+-            max_count = std::max(max_count, tx_streamer->get_num_channels());
++        if (direction == "TX" or direction.empty()) {
++            if (auto p = perif.tx_streamer.lock()) {
++                auto tx_streamer =
++                    std::dynamic_pointer_cast<sph::send_packet_streamer>(p);
++                max_count = std::max(max_count, tx_streamer->get_num_channels());
++            }
+         }
+     }
+     return max_count;
+diff --git a/host/lib/usrp/multi_usrp_rfnoc.cpp b/host/lib/usrp/multi_usrp_rfnoc.cpp
+index 398b8b22e..755076247 100644
+--- a/host/lib/usrp/multi_usrp_rfnoc.cpp
++++ b/host/lib/usrp/multi_usrp_rfnoc.cpp
+@@ -2658,10 +2658,9 @@ multi_usrp::sptr make_rfnoc_device(
+ 
+     // Check if a multi_usrp was already created for this device
+     std::lock_guard<std::mutex> lock(_map_mutex);
+-    if (graph_to_musrp.count(graph) and not graph_to_musrp[graph].expired()) {
+-        musrp = graph_to_musrp[graph].lock();
+-        if (musrp) {
+-            return musrp;
++    if (graph_to_musrp.count(graph)) {
++        if (multi_usrp::sptr p = graph_to_musrp[graph].lock()) {
++            return p;
+         }
+     }
+ 
