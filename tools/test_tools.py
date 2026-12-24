@@ -249,6 +249,25 @@ class BuildPackageTest(TemporaryDirectoryTest):
         self.assertNotEqual(self.prepare().returncode, 0)
         self.assertFalse(self.orig.exists())
 
+    def test_package_without_versions(self):
+        package = self.directory / "packages/single"
+        (package / "debian").mkdir(parents=True)
+        (package / "debian/changelog").write_text(
+            (self.series / "debian/changelog").read_text().replace("demo-1.0", "single")
+        )
+        shutil.copy(self.series / "orig", package / "orig")
+        result = subprocess.run(
+            [self.directory / "tools/build-package", "single", "--prepare"], capture_output=True, text=True
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        prepared = pathlib.Path(result.stdout.strip())
+        self.assertEqual(prepared, self.directory / "build/single-1.0.0")
+        self.assertEqual((prepared / "README").read_text(), "demo\n")
+        self.assertTrue((prepared / "debian/changelog").exists())
+        # Only the debian directory is from this repository.
+        self.assertFalse((prepared / "orig").exists())
+        self.assertEqual((self.directory / "build/single_1.0.0.orig.tar.gz").read_bytes(), self.expected)
+
 
 class ReleaseTest(TemporaryDirectoryTest):
     def setUp(self):
@@ -272,13 +291,16 @@ class ReleaseTest(TemporaryDirectoryTest):
         self.add_changelog("uhd-images/series/4.9", "uhd-images-4.9", "4.9.0.0-1", "UNRELEASED")
         self.add_changelog("uhd-images/series/4.11", "uhd-images-4.11", "4.11.0.0-1")
         self.add_changelog("uhd-defaults", "uhd-defaults", "4.11.0.0")
-        for tag, images, series in (
-            ("uhd-4.9/4.9.0.0-1", "false", "4.9"),
-            ("uhd-images-4.11/4.11.0.0-1", "true", "4.11"),
-            ("uhd-defaults/4.11.0.0", "false", "4.11"),
+        self.add_changelog("nib310rio", "nib310rio", "1.0.0-1")
+        for tag, images, driver, series in (
+            ("uhd-4.9/4.9.0.0-1", "false", "false", "4.9"),
+            ("uhd-images-4.11/4.11.0.0-1", "true", "false", "4.11"),
+            ("uhd-defaults/4.11.0.0", "false", "false", "4.11"),
+            ("nib310rio/1.0.0-1", "false", "true", ""),
         ):
             source = tag.split("/")[0]
-            self.assertEqual(self.check(tag), {"source": source, "images": images, "series": series})
+            expected = {"source": source, "images": images, "driver": driver, "series": series}
+            self.assertEqual(self.check(tag), expected)
         for tag in ("uhd-4.11/4.11.0.0-1", "uhd-images-4.9/4.9.0.0-1", "other/1.0", "uhd-4.11"):
             with self.subTest(tag), self.assertRaises(SystemExit):
                 self.check(tag)
@@ -358,6 +380,26 @@ class ReleaseTest(TemporaryDirectoryTest):
         names = "uhd-common_1_all.deb", "uhd-defaults_1_source.tar"
         expected = {f"{suite}_{name}" for suite in ("trixie", "forky") for name in names}
         self.assertEqual(self.collect("uhd-defaults"), expected)
+
+    def test_collect_driver(self):
+        self.add_artifacts()
+        for suite in ("trixie", "forky"):
+            artifact = self.directory / f"artifacts/nib310rio-{suite}-amd64"
+            artifact.mkdir()
+            self.add_package(artifact, "nib310rio-dkms", "all", "nib310rio")
+            artifact = self.directory / f"artifacts/nib310rio-{suite}-source"
+            artifact.mkdir()
+            self.add_source(artifact, "nib310rio")
+        names = "nib310rio-dkms_1_all.deb", "nib310rio_1_source.tar"
+        expected = {f"{suite}_{name}" for suite in ("trixie", "forky") for name in names}
+        self.assertEqual(self.collect("nib310rio"), expected)
+
+    def test_collect_driver_fails_without_source(self):
+        artifact = self.directory / "artifacts/nib310rio-trixie-amd64"
+        artifact.mkdir(parents=True)
+        self.add_package(artifact, "nib310rio-dkms", "all", "nib310rio")
+        with self.assertRaisesRegex(SystemExit, "trixie source"):
+            self.collect("nib310rio")
 
     def test_collect_fails_when_an_architecture_is_missing(self):
         self.add_artifacts()

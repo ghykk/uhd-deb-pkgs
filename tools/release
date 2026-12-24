@@ -7,7 +7,8 @@ Usage: release check SOURCE/VERSION
        release collect SOURCE ARTIFACTS DIRECTORY
            Move the files of one source package from ARTIFACTS to DIRECTORY.
            ARTIFACTS has the directories uhd-SERIES-SUITE-ARCHITECTURE and
-           uhd-SERIES-SUITE-source. The files get the suite in front of their
+           uhd-SERIES-SUITE-source, or nib310rio-SUITE-amd64 and
+           nib310rio-SUITE-source. The files get the suite in front of their
            name, because some have the same name in all suites. The files of the
            source package keep their names, which are also in the .dsc, so they
            go into one tar archive for each suite. The Python wheels from the
@@ -22,6 +23,10 @@ import sys
 import tarfile
 
 PACKAGES = pathlib.Path(__file__).resolve().parent.parent / "packages"
+# The kernel driver has its own workflow, and is not built together with UHD.
+DRIVER = "nib310rio"
+# All packages of these are for all architectures, and in the artifact "amd64".
+ALL_ARCHITECTURES = ("uhd-defaults", DRIVER)
 
 
 def check(tag):
@@ -38,6 +43,8 @@ def check(tag):
         sys.exit(f"The changelog says that {source} {version} is unreleased")
     if changelog.parents[2].name == "series":
         package, series = changelog.parents[3].name, changelog.parents[1].name
+    elif source == DRIVER:
+        package, series = source, ""
     else:
         # The build of any version of UHD also builds uhd-defaults. Take the newest.
         package = source
@@ -47,6 +54,7 @@ def check(tag):
         )
     print(f"source={source}")
     print(f"images={json.dumps(package == 'uhd-images')}")
+    print(f"driver={json.dumps(package == DRIVER)}")
     print(f"series={series}")
 
 
@@ -59,7 +67,8 @@ def collect(source, artifacts, directory):
     directory = pathlib.Path(directory)
     directory.mkdir()
     found = {}
-    for artifact in sorted(pathlib.Path(artifacts).glob("uhd-*")):
+    prefix = DRIVER if source == DRIVER else "uhd"
+    for artifact in sorted(pathlib.Path(artifacts).glob(f"{prefix}-*")):
         suite, kind = artifact.name.split("-")[-2:]
         kinds = found.setdefault(suite, {"amd64": 0, "arm64": 0, "source": 0})
         for dsc in artifact.glob(f"{source}_*.dsc"):
@@ -75,10 +84,9 @@ def collect(source, artifacts, directory):
                     sys.exit(f"There are two files {target.name}")
                 path.rename(target)
                 kinds[kind] += 1
-    # All packages of uhd-defaults are for all architectures, and in "amd64".
-    required = ["amd64", "source"] + ["arm64"] * (source != "uhd-defaults")
+    required = ["amd64", "source"] + ["arm64"] * (source not in ALL_ARCHITECTURES)
     missing = [f"{suite} {kind}" for suite in found for kind in required if not found[suite][kind]]
-    if source != "uhd-defaults":
+    if source not in ALL_ARCHITECTURES:
         series = source.removeprefix("uhd-")
         for path in sorted(pathlib.Path(artifacts).glob(f"wheels-{series}-*/*.whl")):
             path.rename(directory / path.name)

@@ -1,0 +1,21 @@
+#!/bin/sh
+# Compile a program with the header.
+set -eu
+
+cd "${AUTOPKGTEST_TMP:-$(mktemp -d)}"
+cat > test.c <<'END'
+/* The header uses _IOWR and the like without including their definition. */
+#include <sys/ioctl.h>
+
+#include <nib310rio/nib310rio.h>
+#include <stdio.h>
+
+int main(void)
+{
+    struct ioctl_nib310rio_reg32 reg = {0, 0};
+    printf("%lu\n", (unsigned long)NIB310RIO_IOC_PEEK32 + reg.value);
+    return 0;
+}
+END
+gcc -Wall -Werror -o test test.c
+./test
