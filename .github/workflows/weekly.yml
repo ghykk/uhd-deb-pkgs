@@ -158,7 +158,8 @@ jobs:
     steps:
       - name: Open, update or close the issue
         run: |
-          issue=$(gh issue list --state open --author "app/github-actions" --json number,title \
+          # Not with "gh issue list --author", which does not find the issues of this workflow
+          issue=$(gh api "repos/$GH_REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
             --jq 'map(select(.title == env.TITLE))[0].number // empty')
           {
             if [ "$NEW_VERSION" = failure ]; then echo "- Opening a pull request for a new version of UHD failed."; fi
