@@ -5,6 +5,9 @@ nib310rio (1.0.0-1) unstable; urgency=medium
   * Unlike the package of Ettus Research, nib310rio-dkms
     - installs without the headers of the running kernel, and builds the
       module again for each new kernel (dh_dkms),
-    - does not load the module at each start on computers without a device.
+    - does not load the module at each start on computers without a device,
+    - gives access to the device and to the DMA heap of the system only to
+      the members of the group "usrp", not to all users. The module does not
+      check that an access stays inside the registers of the device.
 
  -- UHD packaging <179685410+ghykk@users.noreply.github.com>  Thu, 24 Dec 2026 17:30:00 +0000
