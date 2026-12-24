@@ -1,3 +1,10 @@
+uhd-3.15 (3.15.0.0+git20251107-2) unstable; urgency=medium
+
+  * Fix a rare crash when searching for devices:
+    - weak-ptr-race-in-device-discovery.patch
+
+ -- UHD packaging <179685410+ghykk@users.noreply.github.com>  Thu, 24 Dec 2026 08:00:00 +0000
+
 uhd-3.15 (3.15.0.0+git20251107-1) unstable; urgency=medium
 
   * Package UHD 3.15.0.0 in /opt/uhd/3.15, so that it can be installed

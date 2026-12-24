@@ -7,3 +7,4 @@ python-compatibility.patch
 usrpctl-use-own-probe.patch
 newer-boost-and-gcc.patch
 chdr-ctrl-xport-make-out-of-header.patch
+weak-ptr-race-in-device-discovery.patch
