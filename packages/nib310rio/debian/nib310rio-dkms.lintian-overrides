@@ -1,2 +1,0 @@
-# The package has no application that a software center could offer for the device.
-nib310rio-dkms: appstream-metadata-missing-modalias-provide usr/lib/udev/rules.d/99-nib310rio.rules
