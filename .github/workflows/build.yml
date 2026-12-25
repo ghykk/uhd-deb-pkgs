@@ -107,6 +107,16 @@ jobs:
             ca-certificates ccache curl debhelper devscripts equivs lintian
       - name: Install build dependencies
         run: |
+          # UHD 4.11 and later need the header of the nib310rio kernel driver. Debian
+          # does not have it, so build its package from this repository first.
+          if grep -q nib310rio-dev "$(tools/build-package uhd/${{ matrix.series }} --prepare)/debian/control"; then
+            mk-build-deps --install --remove --tool "apt-get -y --no-install-recommends" \
+              "$(tools/build-package nib310rio --prepare)/debian/control"
+            tools/build-package nib310rio -b
+            apt-get install -y --no-install-recommends ./build/nib310rio-dev_*.deb
+            # Its files are not part of this build.
+            rm -r build/nib310rio*
+          fi
           for package in uhd/${{ matrix.series }} uhd-defaults; do
             mk-build-deps --install --remove --tool "apt-get -y --no-install-recommends" \
               "$(tools/build-package $package --prepare)/debian/control"

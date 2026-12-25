@@ -1,3 +1,12 @@
+uhd-4.11 (4.11.0.0-4) unstable; urgency=medium
+
+  * Build support for the USRP B300 series (B310). UHD left it out, because
+    the header of the nib310rio kernel driver was not there at build time.
+    It is in the new build dependency nib310rio-dev. To use a device, the
+    computer needs the kernel driver of nib310rio-dkms.
+
+ -- UHD packaging <179685410+ghykk@users.noreply.github.com>  Thu, 24 Dec 2026 16:45:00 +0000
+
 uhd-4.11 (4.11.0.0-3) unstable; urgency=medium
 
   * env.sh: Do not set PYTHONPATH, which would hide a uhd module that is

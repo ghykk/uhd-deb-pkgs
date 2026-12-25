@@ -99,6 +99,17 @@ EOF
 grep "MPM reset successfully" reset.log || { cat reset.log; exit 1; }
 
 @END@
+@SINCE 4.11@
+echo "The library has B300 support"
+# UHD leaves it out without an error when it does not find the header of the
+# nib310rio kernel driver.
+$prefix/bin/uhd_config_info --enabled-components > components.log
+grep -w B300 components.log || { cat components.log; exit 1; }
+# Without the kernel driver, there is no device to find.
+$prefix/bin/uhd_find_devices --args type=b3xx > find-b3xx.log 2>&1 || true
+grep "No UHD Devices Found" find-b3xx.log || { cat find-b3xx.log; exit 1; }
+
+@END@
 echo "No script uses the first Python in PATH"
 if grep -rIE '^#!.*env python' $prefix/bin $prefix/lib; then
     exit 1
