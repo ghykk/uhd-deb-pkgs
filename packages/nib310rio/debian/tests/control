@@ -1,0 +1,6 @@
+Tests: build-module
+Depends: nib310rio-dkms, kmod, linux-headers-amd64 [amd64], linux-headers-arm64 [arm64]
+Restrictions: allow-stderr, needs-root
+
+Tests: header
+Depends: nib310rio-dev, gcc, libc6-dev

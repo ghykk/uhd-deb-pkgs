@@ -15,6 +15,7 @@ jobs:
     outputs:
       source: ${{ steps.check.outputs.source }}
       images: ${{ steps.check.outputs.images }}
+      driver: ${{ steps.check.outputs.driver }}
       series: ${{ steps.check.outputs.series }}
     env:
       GH_TOKEN: ${{ github.token }}
@@ -35,14 +36,22 @@ jobs:
   build:
     name: Build
     needs: check
-    if: needs.check.outputs.images == 'false'
+    if: needs.check.outputs.images == 'false' && needs.check.outputs.driver == 'false'
     uses: ./.github/workflows/build.yml
     with:
       series: '["${{ needs.check.outputs.series }}"]'
 
+  driver:
+    name: Build nib310rio
+    needs: check
+    if: needs.check.outputs.driver == 'true'
+    uses: ./.github/workflows/nib310rio.yml
+
   publish:
     name: Publish
-    needs: [check, build]
+    needs: [check, build, driver]
+    # One of the two builds is skipped.
+    if: ${{ !cancelled() && (needs.build.result == 'success' || needs.driver.result == 'success') }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write

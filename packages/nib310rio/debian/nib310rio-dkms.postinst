@@ -1,0 +1,16 @@
+#!/bin/sh
+set -e
+
+#DEBHELPER#
+
+# The module and the udev rules are new. Let udev look again at a device that is
+# already connected, so that the kernel loads the module for it, and at the DMA
+# heap, so that it gets the permissions of the rules. The module is not loaded
+# at start with modules-load.d, because the kernel loads it by itself when
+# there is a device.
+if [ "$1" = configure ] && [ -d /run/udev ] && command -v udevadm > /dev/null; then
+    udevadm control --reload || true
+    udevadm trigger --action=add --subsystem-match=pci \
+        --attr-match=vendor=0x1093 --attr-match=device=0xc4c4 || true
+    udevadm trigger --action=change --subsystem-match=dma_heap --sysname-match=system || true
+fi

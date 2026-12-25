@@ -22,6 +22,7 @@ not touched, and packages that depend on it, such as GNU Radio, keep using it.
 | `uhd-images-cpld-X.Y` | CPLD images |
 | `uhd-images-mender-FAMILY-X.Y` | Mender images, which update the file system of the radios with an ARM processor. `FAMILY` is `e3xx`, `n3xx` or, from 4.1, `x4xx` |
 | `uhd-common` | udev rules, `usrp` group, realtime and network buffer limits, for all versions |
+| `nib310rio-dkms`, `nib310rio-dev` | Kernel driver of the [USRP B310](#usrp-b310), and its header |
 | `uhd-pinning-X.Y`, `uhd-pinning-X.Y.Z.P` | Keep `uhd-toolkit` at a minor version, or everything of X.Y at an exact version |
 
 ## Using a version
@@ -55,6 +56,36 @@ To use other images with any version, set `UHD_IMAGES_DIR_X_Y`. Before 4.8,
 Do not mix two versions in one process, for example through a plugin that was
 built with another version. The library has no versioned symbols, so one version
 would silently run the code of the other.
+
+## USRP B310
+
+The USRP B310 connects over PCI Express or Thunderbolt. UHD calls it the B300 series
+and supports it from version 4.11. The computer needs the kernel driver `nib310rio`
+for it:
+
+```sh
+sudo apt install linux-headers-$(uname -r) nib310rio-dkms
+/opt/uhd/4.11/bin/uhd_find_devices --args type=b3xx
+```
+
+`nib310rio-dkms` has the source of the driver, which is from
+[Ettus Research](https://github.com/EttusResearch/usrp-pcie-driver). DKMS compiles it
+for each installed kernel that has its headers, also when a new kernel is installed.
+Without the headers, the package installs, but there is no driver. `dkms status` shows
+the kernels that have it. The package `linux-headers-amd64` or `linux-headers-arm64`
+installs the headers of each new kernel of Debian.
+
+With Secure Boot, the kernel only loads the driver after the key that DKMS signs it
+with is enrolled. Run `sudo mokutil --import /var/lib/dkms/mok.pub`, restart, and
+confirm the key in the menu that appears.
+
+The udev rules of the package are those of Ettus Research. They give all users access
+to the device and to `/dev/dma_heap/system`, from which the driver takes its buffers.
+
+The workflow "Build nib310rio" builds the driver for the current kernels of trixie and
+forky, on amd64 and arm64, for each change and once a week.
+Nobody has tried these packages with a device yet. `nib310rio-dev` has the header that
+UHD needs at build time. It is not needed to use a device.
 
 ## Python wheels
 
@@ -124,6 +155,8 @@ packages/uhd/series/X.Y/debian/       changelog, patches, and any file that
 packages/uhd-images/                  the same for the images, with images.lock
                                       instead of orig
 packages/uhd-defaults/                uhd-toolkit, uhd-common and uhd-pinning-*
+packages/nib310rio/                   the kernel driver of the B310, with orig and
+                                      debian/ and without versions
 tools/build-package                   puts these together and builds them
 wheels/                               build files and test of the Python wheels
 ```
@@ -144,6 +177,7 @@ sudo apt install build-essential curl debhelper devscripts equivs
 sudo mk-build-deps -i -r "$(tools/build-package uhd/4.11 --prepare)/debian/control"
 tools/build-package uhd/4.11 -b
 tools/build-package uhd-defaults -b
+tools/build-package nib310rio -b     # its build dependencies are in its own control file
 ```
 
 The packages are then in `build/`. To build the source packages as well (`.dsc`,
@@ -190,6 +224,12 @@ These are the changes:
 The pinning packages select a version of `uhd-toolkit`, so there are none for the
 versions that `uhd-toolkit` never installed. `uhd-toolkit-4.8`, for example, stays
 at 4.8 without them.
+
+The kernel driver `nib310rio` has no releases or tags in its repository. Its package is
+built from the commit that Ettus Research published as 1.0.0 in its PPA. For a newer
+one, put the URL and checksum of the archive of that commit in
+`packages/nib310rio/orig`, and add a changelog entry with a version such as
+`1.0.0+git20261105-1`.
 
 For a pull request, GitHub Actions builds the versions whose folder changed, and
 the newest version after other changes. A merge only builds the newest version. To
