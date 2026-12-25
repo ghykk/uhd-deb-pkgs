@@ -2,7 +2,7 @@ Source: nib310rio
 Section: kernel
 Priority: optional
 Maintainer: UHD packaging <179685410+ghykk@users.noreply.github.com>
-Build-Depends: debhelper-compat (= 13), dh-sequence-dkms, dh-sequence-installsysusers
+Build-Depends: debhelper-compat (= 13), dh-sequence-dkms
 Standards-Version: 4.7.2
 Rules-Requires-Root: no
 Homepage: https://github.com/EttusResearch/usrp-pcie-driver
@@ -18,8 +18,8 @@ Description: kernel driver for the USRP B310 (DKMS)
  later needs this kernel module to find and use the device.
  .
  This package contains the source of the module nib310rio, which DKMS builds
- for the installed kernels, and the udev rules that give the members of the
- group "usrp" access to the device.
+ for the installed kernels, and the udev rules that give users access to the
+ device.
 
 Package: nib310rio-dev
 Architecture: all

@@ -65,7 +65,6 @@ for it:
 
 ```sh
 sudo apt install linux-headers-$(uname -r) nib310rio-dkms
-sudo adduser $USER usrp    # then log in again
 /opt/uhd/4.11/bin/uhd_find_devices --args type=b3xx
 ```
 
@@ -80,13 +79,8 @@ With Secure Boot, the kernel only loads the driver after the key that DKMS signs
 with is enrolled. Run `sudo mokutil --import /var/lib/dkms/mok.pub`, restart, and
 confirm the key in the menu that appears.
 
-Only root and the members of the group `usrp` can use the device. The udev rules of the
-package give them access to the device and to `/dev/dma_heap/system`, from which UHD
-takes its buffers. The rules of Ettus Research give this access to all users. That is
-not safe, because the driver does not check that a register access or a memory mapping
-stays inside the registers of the device, so whoever can open the device can read and
-write other memory of the computer. Only add users to the group that you would also
-trust as root.
+The udev rules of the package are those of Ettus Research. They give all users access
+to the device and to `/dev/dma_heap/system`, from which the driver takes its buffers.
 
 The workflow "Build nib310rio" builds the driver for the current kernels of trixie and
 forky, on amd64 and arm64, for each change and once a week.
