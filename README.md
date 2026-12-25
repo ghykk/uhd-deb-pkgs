@@ -90,7 +90,7 @@ UHD needs at build time. It is not needed to use a device.
 
 ## Python wheels
 
-There are wheels of the `uhd` module for UHD 4.8 and later, for Python 3.10 to 3.14 on
+There are wheels of the `uhd` module for UHD 4.0 and later, for Python 3.10 to 3.14 on
 amd64 and arm64. A wheel has only the Python module. It loads the library from
 `/opt/uhd/X.Y`, so `libuhd-X.Y` must be installed, and it uses the images of
 `uhd-images-X.Y`. The version of the wheel selects the version of UHD, not
@@ -129,7 +129,8 @@ Which library a wheel loads depends on what is installed:
 
 If Python loads another `uhd` module than the wheel, check that `PYTHONPATH` is not set.
 
-The wheels also have the command `rfnoc_modtool`, which needs `uhd-tools-X.Y`.
+From UHD 4.8, the wheels also have the command `rfnoc_modtool`, which needs
+`uhd-tools-X.Y`.
 
 Before UHD 4.11, `MultiUSRP.get_mpm_client()` also needs the module `mprpc`. The wheels do
 not depend on it, because its last release on PyPI does not build with current versions
@@ -138,7 +139,7 @@ of Python.
 The last part of the version, such as `+2` in `4.11.0.0+2`, is the revision of the
 Debian package that the wheel was built with. The wheels work with other revisions too.
 
-UHD 4.8 and 4.9 have separate wheels for trixie (`manylinux_2_41`) and forky
+UHD 4.0 to 4.9 have separate wheels for trixie (`manylinux_2_41`) and forky
 (`manylinux_2_42`), because they pass a Boost type to the library, and the Boost
 versions of the two releases are not compatible. uv and pip select the right wheel, as
 long as the wheels of both releases are in the same place. If a virtual environment or

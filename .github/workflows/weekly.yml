@@ -119,9 +119,13 @@ jobs:
             curl -fsSL --fail-early --retry 3 --config files
           }
           download "$TAG" "^forky_(?!.*-dbgsym_).*_($ARCH\\.deb|source\\.tar)$"
+          # The releases of 4.8 and later all have wheels. Those of 4.0 to 4.7 have them
+          # since a later revision.
+          if dpkg --compare-versions "$SERIES" ge 4.8 \
+            || jq -e '.assets | any(.name | endswith(".whl"))' release.json > /dev/null; then
+            download "$TAG" "\\.whl$"
+          fi
           download "${DEFAULTS:?uhd-common is not published}" "^forky_uhd-common_.*_all\\.deb$"
-          # The wheels exist since 4.8.
-          if dpkg --compare-versions "$SERIES" ge 4.8; then download "$TAG" "\\.whl$"; fi
           for file in published/forky_*; do mv "$file" "published/${file#published/forky_}"; done
           ls -l published
           mkdir source

@@ -16,6 +16,7 @@ import sys
 import numpy
 
 series = sys.argv[1]
+number = tuple(map(int, series.split(".")))
 ours = f"/opt/uhd/{series}"
 installed = glob.glob("/opt/uhd/[0-9]*/lib/libuhd.so.*") + glob.glob("/usr/lib/*/libuhd.so.*")
 print("Installed libraries:", *installed or ["none"])
@@ -37,14 +38,15 @@ assert not uhd.__file__.startswith("/opt/"), uhd.__file__
 with open("/proc/self/maps") as maps:
     loaded = {line.split()[-1] for line in maps if "/libuhd.so" in line}
 assert loaded == {expected[0]}, loaded
-assert uhd.get_version_string().startswith(f"{series}."), uhd.get_version_string()
+if number >= (4, 7):
+    assert uhd.get_version_string().startswith(f"{series}."), uhd.get_version_string()
 if expected[0].startswith(ours):
     # The images are in share/uhd/images below this.
     assert uhd.get_pkg_path() == ours, uhd.get_pkg_path()
 
-# Before UHD 4.11, "usrpctl reset -mpm" needs msgpack, which "import uhd" does not.
+# From UHD 4.5 to 4.10, "usrpctl reset -mpm" needs msgpack, which "import uhd" does not.
 # Nothing listens on this port, so it fails after it has loaded msgpack.
-if tuple(map(int, series.split("."))) < (4, 11):
+if (4, 5) <= number < (4, 11):
     reset = importlib.import_module("uhd.usrpctl.commands.reset")
     try:
         reset.MPMClient("127.0.0.1", 1, timeout=5)
@@ -74,6 +76,7 @@ except (LookupError, RuntimeError) as error:
 else:
     raise AssertionError("Found a device")
 
-subprocess.run(["rfnoc_modtool", "--help"], check=True, stdout=subprocess.DEVNULL)
+if number >= (4, 8):
+    subprocess.run(["rfnoc_modtool", "--help"], check=True, stdout=subprocess.DEVNULL)
 
 print(f"OK: {expected[0]}, Python {sys.version.split()[0]}, NumPy {numpy.__version__}")
