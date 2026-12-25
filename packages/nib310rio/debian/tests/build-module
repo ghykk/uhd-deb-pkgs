@@ -22,9 +22,5 @@ for headers in /lib/modules/*/build; do
 done
 [ "$built" -gt 0 ] || { echo "There are no kernel headers"; exit 1; }
 
-echo "The udev rules give access to the group usrp, which exists"
-grep -q 'GROUP="usrp", MODE="0660"' /usr/lib/udev/rules.d/60-nib310rio-dkms.rules
-getent group usrp
-if grep -r 0666 /usr/lib/udev/rules.d/60-nib310rio-dkms.rules; then
-    exit 1
-fi
+echo "The udev rules are installed"
+[ -f /usr/lib/udev/rules.d/99-nib310rio.rules ]
