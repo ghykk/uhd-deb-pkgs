@@ -90,7 +90,7 @@ UHD needs at build time. It is not needed to use a device.
 
 ## Python wheels
 
-There are wheels of the `uhd` module for UHD 4.0 and later, for Python 3.10 to 3.14 on
+There are wheels of the `uhd` module for UHD 4.0 and later, for Python 3.10 to 3.15 on
 amd64 and arm64. A wheel has only the Python module. It loads the library from
 `/opt/uhd/X.Y`, so `libuhd-X.Y` must be installed, and it uses the images of
 `uhd-images-X.Y`. The version of the wheel selects the version of UHD, not

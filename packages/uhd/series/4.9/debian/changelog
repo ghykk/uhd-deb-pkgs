@@ -1,3 +1,9 @@
+uhd-4.9 (4.9.0.1-2) unstable; urgency=medium
+
+  * Build the Python wheels for Python 3.15 too. The packages do not change.
+
+ -- UHD packaging <179685410+ghykk@users.noreply.github.com>  Sat, 26 Dec 2026 06:30:00 +0000
+
 uhd-4.9 (4.9.0.1-1) unstable; urgency=medium
 
   * Package UHD 4.9.0.1 in /opt/uhd/4.9, so that it can be installed
