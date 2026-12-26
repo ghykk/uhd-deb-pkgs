@@ -71,10 +71,9 @@ jobs:
           # not used for the longest time. The caches of one version take 1.4 GB. If a run
           # with all versions saved them, it would delete its own and those of other runs.
           echo "cached_series=$(sort -V list | tail -n 3 | jq -cRn '[inputs]')" | tee -a "$GITHUB_OUTPUT"
-          # Python wheels exist since 4.0. Those before 4.10 need the same version of
-          # Boost as the library, so each Debian release has its own.
+          # The Python wheels before 4.10 need the same version of Boost as the library,
+          # so each Debian release has its own.
           wheels=$(jq -cRn '[inputs | (split(".") | map(tonumber)) as $version
-            | select($version >= [4, 0])
             | {series: ., dist: "trixie"}, (select($version < [4, 10]) | {series: ., dist: "forky"})]' list)
           echo "wheels=$wheels" | tee -a "$GITHUB_OUTPUT"
           echo "wheel_series=$(echo "$wheels" | jq -c 'map(.series) | unique')" | tee -a "$GITHUB_OUTPUT"
@@ -384,8 +383,6 @@ jobs:
     # Only a check. release.yml does the same when it publishes a version.
     name: Collect release files of uhd ${{ matrix.series }}
     needs: [series, uhd, wheels]
-    # There are no wheels for old versions.
-    if: ${{ !cancelled() && needs.uhd.result == 'success' && needs.wheels.result != 'failure' }}
     strategy:
       fail-fast: false
       matrix:

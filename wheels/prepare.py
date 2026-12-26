@@ -72,11 +72,18 @@ def ignore_library_sources(directory, names):
 def copy_python_files(host, out, prefix, version, check_boost):
     """Copy the Python part of the module and fill in its template."""
     package = host / "python" / "uhd"
-    shutil.copytree(
-        package,
-        out / "uhd",
-        ignore=shutil.ignore_patterns("*.in", "*.in-pymod", "__pycache__"),
-    )
+    if package.exists():  # since 4.0
+        shutil.copytree(
+            package,
+            out / "uhd",
+            ignore=shutil.ignore_patterns("*.in", "*.in-pymod", "__pycache__"),
+        )
+    else:
+        # 3.15 has the files of the module next to its build files.
+        package = host / "python"
+        (out / "uhd").mkdir()
+        for path in package.glob("*.py"):
+            shutil.copy(path, out / "uhd")
     major, api = version.split(".")[:2]
     values = {
         "UHD_INSTALL_PATH": prefix,
@@ -173,7 +180,9 @@ def main():
         adapt_modtool(modtool)
         scripts = SCRIPTS
     generate_sources(host, generated)
-    dependencies = ["numpy>=1.21", "mako", "ruamel.yaml"]
+    dependencies = ["numpy>=1.21"]
+    if major >= 4:
+        dependencies += ["mako", "ruamel.yaml"]
     if (host / "../debian/patches/usrpctl-reset-without-msgpackrpc.patch").exists():
         dependencies.append("msgpack>=1.0")  # for "usrpctl reset"
     (out / "pyproject.toml").write_text(

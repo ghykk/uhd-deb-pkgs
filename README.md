@@ -90,7 +90,7 @@ UHD needs at build time. It is not needed to use a device.
 
 ## Python wheels
 
-There are wheels of the `uhd` module for UHD 4.0 and later, for Python 3.10 to 3.15 on
+There are wheels of the `uhd` module for all versions of UHD, for Python 3.10 to 3.15 on
 amd64 and arm64. A wheel has only the Python module. It loads the library from
 `/opt/uhd/X.Y`, so `libuhd-X.Y` must be installed, and it uses the images of
 `uhd-images-X.Y`. The version of the wheel selects the version of UHD, not
@@ -138,8 +138,12 @@ of Python.
 
 The last part of the version, such as `+2` in `4.11.0.0+2`, is the revision of the
 Debian package that the wheel was built with. The wheels work with other revisions too.
+For UHD 3.15, whose version has a `+` already, it follows a dot: `3.15.0.0+git20251107.3`.
 
-UHD 4.0 to 4.9 have separate wheels for trixie (`manylinux_2_41`) and forky
+The module of UHD 3.15 is much smaller than the later ones. It has `MultiUSRP`, `types`
+and `filters`, and nothing for RFNoC.
+
+UHD 3.15 to 4.9 have separate wheels for trixie (`manylinux_2_41`) and forky
 (`manylinux_2_42`), because they pass a Boost type to the library, and the Boost
 versions of the two releases are not compatible. uv and pip select the right wheel, as
 long as the wheels of both releases are in the same place. If a virtual environment or

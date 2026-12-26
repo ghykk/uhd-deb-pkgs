@@ -25,7 +25,7 @@ esac
 # The revision of the package is in the version of the wheel, because a wheel that
 # is published must not change either.
 version=$(dpkg-parsechangelog -l "$top/packages/uhd/series/$series/debian/changelog" -S Version \
-    | sed 's/-\([^-]*\)$/+\1/')
+    | sed -e 's/-\([^-]*\)$/+\1/' -e 's/+\(.*\)+/+\1./')
 source=$("$top/tools/build-package" "uhd/$series" --prepare)
 (cd "$source" && dpkg-source --before-build .)
 work=$top/build/python-uhd-$series

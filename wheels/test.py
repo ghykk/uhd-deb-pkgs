@@ -40,7 +40,7 @@ with open("/proc/self/maps") as maps:
 assert loaded == {expected[0]}, loaded
 if number >= (4, 7):
     assert uhd.get_version_string().startswith(f"{series}."), uhd.get_version_string()
-if expected[0].startswith(ours):
+if number >= (4, 0) and expected[0].startswith(ours):
     # The images are in share/uhd/images below this.
     assert uhd.get_pkg_path() == ours, uhd.get_pkg_path()
 
@@ -59,14 +59,25 @@ args = uhd.usrp.StreamArgs("fc32", "sc16")
 args.channels = [0, 1]
 assert list(args.channels) == [0, 1]
 
-# Before UHD 4.10, this passes a boost::optional to the library. It crashes if the
-# library was built with another version of Boost and the wheel does not notice.
-chdr = libpyuhd.chdr
-header = chdr.ChdrHeader()
-header.pkt_type = chdr.PacketType.DATA_WITH_TS
-packet = chdr.ChdrPacket(chdr.ChdrWidth.W64, header, bytes(range(16)), 0x1122334455667788, b"")
-packet = chdr.ChdrPacket.deserialize(chdr.ChdrWidth.W64, packet.serialize())
-assert packet.get_timestamp() == 0x1122334455667788
+if number >= (4, 0):
+    # Before UHD 4.10, this passes a boost::optional to the library. It crashes if the
+    # library was built with another version of Boost and the wheel does not notice.
+    chdr = libpyuhd.chdr
+    header = chdr.ChdrHeader()
+    header.pkt_type = chdr.PacketType.DATA_WITH_TS
+    packet = chdr.ChdrPacket(chdr.ChdrWidth.W64, header, bytes(range(16)), 0x1122334455667788, b"")
+    packet = chdr.ChdrPacket.deserialize(chdr.ChdrWidth.W64, packet.serialize())
+    assert packet.get_timestamp() == 0x1122334455667788
+else:
+    # 3.15 keeps its objects in boost::shared_ptr, which pybind11 does not know by itself.
+    low_pass = uhd.filters.AnalogFilterLP(
+        uhd.filters.FilterType.analog_low_pass, False, 0, "lowpass", 1e6, 0.5
+    )
+    low_pass.set_cutoff(2e6)
+    assert low_pass.get_cutoff() == 2e6
+    del low_pass
+    assert str(uhd.usrp.SubdevSpec("A:0 B:0")) != ""
+    assert uhd.types.TuneRequest(1e9, 1e6).rf_freq == 1e9 + 1e6
 
 # No device is there, so this only checks that the search and its error work.
 try:
