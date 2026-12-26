@@ -1,3 +1,10 @@
+uhd-3.15 (3.15.0.0+git20251107-3) unstable; urgency=medium
+
+  * Build Python wheels of the uhd module for Python 3.10 to 3.15, to use
+    in virtual environments. The packages do not change.
+
+ -- UHD packaging <179685410+ghykk@users.noreply.github.com>  Sat, 26 Dec 2026 11:00:00 +0000
+
 uhd-3.15 (3.15.0.0+git20251107-2) unstable; urgency=medium
 
   * Fix a rare crash when searching for devices:
