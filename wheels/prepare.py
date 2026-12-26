@@ -33,14 +33,16 @@ dependencies = {dependencies}
 
 [project.urls]
 Homepage = "https://github.com/EttusResearch/uhd"
-
-[project.scripts]
-rfnoc_modtool = "uhd.rfnoc_utils.rfnoc_modtool:main"
-
+{scripts}
 [tool.scikit-build]
 minimum-version = "0.11"
 wheel.packages = ["uhd"]
 cmake.define.UHD_ROOT = "{prefix}"
+"""
+
+SCRIPTS = """
+[project.scripts]
+rfnoc_modtool = "uhd.rfnoc_utils.rfnoc_modtool:main"
 """
 
 # Before 4.10, UHD passes boost::optional between the module and the library, and
@@ -87,11 +89,16 @@ def copy_python_files(host, out, prefix, version, check_boost):
         # module that has almost nothing in it.
         "ENABLE_PYMOD_UTILS": "OFF",
     }
-    text = (package / "__init__.py.in").read_text()
-    # An unknown name is an error, because CMake would leave nothing in its place.
-    text = re.sub(r"@(\w+)@", lambda match: values[match[1]], text)
-    if check_boost:
+    template = package / "__init__.py.in"
+    if template.exists():  # since 4.8
+        text = template.read_text()
+        # An unknown name is an error, because CMake would leave nothing in its place.
+        text = re.sub(r"@(\w+)@", lambda match: values[match[1]], text)
         start = "\nimport os\n"  # after the docstring
+    else:
+        text = (package / "__init__.py").read_text()
+        start = '\nUHD Python API module\n"""\n'
+    if check_boost:
         assert start in text
         text = text.replace(start, start + BOOST_CHECK, 1)
         shutil.copy(HERE / "boost_versions.cpp", out / "src")
@@ -160,11 +167,15 @@ def main():
     (out / "src/python").mkdir()
     shutil.copy(host / "python/pyuhd.cpp", out / "src/python")
     copy_python_files(host, out, prefix, upstream, check_boost=(major, api) < (4, 10))
-    adapt_modtool(out / "uhd/rfnoc_utils/rfnoc_modtool.py")
+    scripts = ""
+    modtool = out / "uhd/rfnoc_utils/rfnoc_modtool.py"
+    if modtool.exists():  # since 4.8
+        adapt_modtool(modtool)
+        scripts = SCRIPTS
     generate_sources(host, generated)
     dependencies = ["numpy>=1.21", "mako", "ruamel.yaml"]
-    if (major, api) < (4, 11):
-        dependencies.append("msgpack>=1.0")  # for uhd.usrpctl, see usrpctl-reset-*.patch
+    if (host / "../debian/patches/usrpctl-reset-without-msgpackrpc.patch").exists():
+        dependencies.append("msgpack>=1.0")  # for "usrpctl reset"
     (out / "pyproject.toml").write_text(
         PYPROJECT.format(
             requirements=json.dumps(BUILD_REQUIREMENTS),
@@ -172,6 +183,7 @@ def main():
             series=series,
             prefix=prefix,
             dependencies=json.dumps(dependencies),
+            scripts=scripts,
         )
     )
     (out / "build-requirements.txt").write_text("\n".join(BUILD_REQUIREMENTS) + "\n")
