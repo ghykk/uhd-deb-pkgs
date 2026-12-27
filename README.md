@@ -129,6 +129,11 @@ Which library a wheel loads depends on what is installed:
 
 If Python loads another `uhd` module than the wheel, check that `PYTHONPATH` is not set.
 
+On forky, Debian's library can have another version of Boost than the wheel, while
+Debian moves its packages to a new version of Boost. A wheel before UHD 4.10 then
+does not load it, and `import uhd` fails with an error that names both versions.
+`libuhd-X.Y` is not affected.
+
 From UHD 4.8, the wheels also have the command `rfnoc_modtool`, which needs
 `uhd-tools-X.Y`.
 
