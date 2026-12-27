@@ -4,12 +4,14 @@ Usage: test.py SERIES
 
 What must happen depends on which libraries are installed:
 - With libuhd-SERIES, the wheel loads that one, also if there are others.
-- Otherwise, with Debian's own package of the same version, it loads that one.
+- Otherwise, with Debian's own package of the same version, it loads that one. On
+  Debian testing, it may refuse a library that has another version of Boost.
 - Otherwise, the import fails, also if other versions of UHD are installed.
 """
 
 import glob
 import importlib
+import platform
 import subprocess
 import sys
 
@@ -27,6 +29,13 @@ try:
     import uhd
     from uhd import libpyuhd
 except ImportError as error:
+    if expected and not expected[0].startswith(ours) and "another Debian release" in str(error):
+        # Debian testing moves to a new version of Boost one package at a time. Until all
+        # have moved, Debian's library can have another version than the wheel, which
+        # was built with the default one. A stable release has one version only.
+        assert "VERSION_ID" not in platform.freedesktop_os_release(), error
+        print(f"OK: {error}")
+        sys.exit()
     assert not expected, error
     assert f"libuhd.so.{series}." in str(error), error
     print(f"OK: {error}")
